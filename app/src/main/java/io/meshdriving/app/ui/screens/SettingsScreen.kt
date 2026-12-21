@@ -122,7 +122,7 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
     ) {
         item(key = "header") {
             Column {
-                SectionLabel("MESHDRIVING · CONFIGURATION", color = Pal.Amber)
+                SectionLabel("MESHDRIVING · CONFIGURATION", color = Pal.Accent)
                 Spacer(Modifier.height(3.dp))
                 Text("Settings", style = T.Title)
             }
@@ -131,7 +131,7 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
         // ========================================================== COMPANION
         item(key = "companion") {
             Panel(padding = 16.dp) {
-                SectionLabel("COMPANION", color = Pal.Amber)
+                SectionLabel("COMPANION", color = Pal.Accent)
                 Spacer(Modifier.height(12.dp))
                 when (val st = bleState) {
                     is BleConnectionState.Connected -> {
@@ -176,11 +176,11 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
                     }
                     is BleConnectionState.Connecting -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp, color = Pal.Amber)
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp, color = Pal.Accent)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(st.name ?: "MeshCore companion", style = T.Heading.copy(fontSize = 16.sp))
-                                Text(st.step, style = T.Caption, color = Pal.Amber)
+                                Text(st.step, style = T.Caption, color = Pal.Accent)
                             }
                             ActionButton("Cancel", onClick = { controller.disconnect() })
                         }
@@ -202,11 +202,11 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
         // ========================================================= MONITORING
         item(key = "monitoring") {
             Panel(padding = 16.dp) {
-                SectionLabel("MONITORING", color = Pal.Amber)
+                SectionLabel("MONITORING", color = Pal.Accent)
                 Spacer(Modifier.height(6.dp))
                 SelectorRow(
-                    label = "Current uplink window",
-                    description = "How far back flooded packets count when inferring the carrier.",
+                    label = "Last-hop window",
+                    description = "How far back flooded packets count when inferring the likely last-hop repeater.",
                     current = uplinkWindowSec,
                     options = Settings.UPLINK_WINDOW_OPTIONS,
                     optionLabel = { "${it / 60} min" },
@@ -232,8 +232,8 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
                 )
                 Divider()
                 SelectorRow(
-                    label = "Auto-trace current uplink",
-                    description = "Periodically traces the relay currently carrying traffic, if it is a synced relay contact.",
+                    label = "Auto-trace likely last hop",
+                    description = "Periodically traces the repeater currently delivering flooded traffic, if it is a synced relay contact.",
                     current = autoTraceSec,
                     options = Settings.AUTO_TRACE_OPTIONS,
                     optionLabel = { if (it == 0) "Off" else "$it s" },
@@ -262,11 +262,11 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
         // ===================================================== NODE DIRECTORY
         item(key = "directory") {
             Panel(padding = 16.dp) {
-                SectionLabel("NODE DIRECTORY", color = Pal.Amber)
+                SectionLabel("NODE DIRECTORY", color = Pal.Accent)
                 Spacer(Modifier.height(10.dp))
                 if (cloudStatus.count > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${"%,d".format(Locale.US, cloudStatus.count)} relays cached", style = T.Heading.copy(fontSize = 16.sp), modifier = Modifier.weight(1f))
+                        Text("${"%,d".format(Locale.US, cloudStatus.count)} nodes cached", style = T.Heading.copy(fontSize = 16.sp), modifier = Modifier.weight(1f))
                         Pill("READY", Pal.Good)
                     }
                     if (cloudStatus.updatedAt > 0) {
@@ -278,15 +278,15 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Optional download of the public MeshCore map directory (map.meshcore.io). Only repeaters and room servers are kept, with names and positions, so unknown path hashes can be named and plotted. The download is about 60 MB.",
+                    "Optional download of the public MeshCore map directory (map.meshcore.io). Repeaters, room servers and companions (chat nodes) are kept with names and positions, so unknown path hashes can be named and companions can be shown on the map. The download is about 60 MB.",
                     style = T.Caption,
                 )
                 if (cloudStatus.importing) {
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Pal.Amber)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Pal.Accent)
                         Spacer(Modifier.width(10.dp))
-                        Text(cloudStatus.message ?: "Downloading…", style = T.Caption.copy(color = Pal.Amber))
+                        Text(cloudStatus.message ?: "Downloading…", style = T.Caption.copy(color = Pal.Accent))
                     }
                 } else if (cloudStatus.message != null) {
                     Spacer(Modifier.height(8.dp))
@@ -319,7 +319,7 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
         // ================================================================ DATA
         item(key = "data") {
             Panel(padding = 16.dp) {
-                SectionLabel("DATA & EXPORT", color = Pal.Amber)
+                SectionLabel("DATA & EXPORT", color = Pal.Accent)
                 Spacer(Modifier.height(6.dp))
                 SelectorRow(
                     label = "Keep packet history",
@@ -366,10 +366,10 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 KeyValueRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", mono = true)
                 KeyValueRow("Companion link", "BLE · Nordic UART service", mono = true)
-                KeyValueRow("Carrier estimate", "Last hop of flooded packets", mono = true)
+                KeyValueRow("Last-hop estimate", "Last hash of flooded paths", mono = true)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "“Current uplink” is an inference, not a protocol-level association: MeshCore does not keep a connection to a repeater. MeshDriving scores the last repeater hash of flooded packets inside the chosen window, and can confirm a route with an active trace. Direct packets are never counted as carrier evidence.",
+                    "“Likely last-hop repeater” is an inference, not a protocol-level association: MeshCore does not keep a single active link to a repeater. MeshDriving scores the last repeater hash of flooded packets inside the chosen window, and can confirm a route with an active trace. Direct packets are never counted as evidence.",
                     style = T.Caption,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -458,7 +458,7 @@ private fun <T> SelectorRow(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, style = T.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
-                Text(optionLabel(current), style = T.MonoSmall.copy(fontSize = 12.5.sp, color = Pal.Amber, fontWeight = FontWeight.SemiBold))
+                Text(optionLabel(current), style = T.MonoSmall.copy(fontSize = 12.5.sp, color = Pal.Accent, fontWeight = FontWeight.SemiBold))
                 Text("  ▾", style = T.Body.copy(fontSize = 12.5.sp, color = Pal.Muted))
             }
             Spacer(Modifier.height(2.dp))
@@ -470,7 +470,7 @@ private fun <T> SelectorRow(
                     text = {
                         Text(
                             optionLabel(opt),
-                            style = T.Body.copy(fontSize = 14.sp, color = if (opt == current) Pal.Amber else Pal.Text),
+                            style = T.Body.copy(fontSize = 14.sp, color = if (opt == current) Pal.Accent else Pal.Text),
                         )
                     },
                     onClick = { expanded = false; onSelect(opt) },
@@ -493,9 +493,9 @@ private fun SwitchRow(label: String, description: String, checked: Boolean, onCh
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Pal.OnAmber,
-                checkedTrackColor = Pal.Amber,
-                checkedBorderColor = Pal.Amber,
+                checkedThumbColor = Pal.OnAccent,
+                checkedTrackColor = Pal.Accent,
+                checkedBorderColor = Pal.Accent,
                 uncheckedThumbColor = Pal.Muted,
                 uncheckedTrackColor = Pal.Elevated,
                 uncheckedBorderColor = Pal.Outline,

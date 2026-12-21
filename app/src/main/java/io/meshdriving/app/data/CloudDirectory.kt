@@ -13,16 +13,17 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Optional online directory of MeshCore relays (map.meshcore.io public API).
+ * Optional online directory of MeshCore nodes (map.meshcore.io public API).
  * The endpoint returns every known node as one large JSON array; we stream it
- * with JsonReader and keep only repeaters and room servers in SQLite.
+ * with JsonReader and keep repeaters, room servers and companions (chat nodes)
+ * in SQLite. Path-hash lookups only resolve to relays.
  */
 class CloudDirectory(private val db: Db) {
 
     /**
      * Downloads the directory and replaces the cached rows.
-     * @param onCount called periodically with the number of relay nodes parsed so far
-     * @return number of relay nodes imported
+     * @param onCount called periodically with the number of nodes parsed so far
+     * @return number of nodes imported
      */
     suspend fun refresh(onCount: (Int) -> Unit): Result<Int> = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
@@ -106,7 +107,7 @@ class CloudDirectory(private val db: Db) {
                 }
             }
             reader.endObject()
-            if (pk != null && pk.length == 64 && (type == 2 || type == 3)) {
+            if (pk != null && pk.length == 64 && (type == 1 || type == 2 || type == 3)) {
                 if (lat == 0.0 && lon == 0.0) { lat = null; lon = null }
                 onNode(
                     CloudNode(
@@ -165,13 +166,14 @@ class CloudDirectory(private val db: Db) {
     }
 
     /**
-     * Resolves a path hash against cached directory nodes. Returns the best relay match
-     * (preferring repeaters, then newest advert) or null.
+     * Resolves a path hash against cached relay nodes. Returns the best relay match
+     * (preferring repeaters, then newest advert) or null. Companions are never
+     * used to resolve path hashes because they do not forward flooded packets.
      */
     fun resolveHash(hashHex: String): CloudNode? {
         val h = hashHex.lowercase(Locale.US)
         if (h.length < 2) return null
-        val candidates = db.lookupCloud(h).filter { it.pubkey.startsWith(h) }
+        val candidates = db.lookupCloud(h).filter { it.pubkey.startsWith(h) && (it.type == 2 || it.type == 3) }
         if (candidates.isEmpty()) return null
         return candidates.sortedWith(
             compareByDescending<CloudNode> { it.type == 2 }.thenByDescending { it.lastAdvert }

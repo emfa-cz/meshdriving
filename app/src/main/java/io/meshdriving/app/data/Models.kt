@@ -154,3 +154,11 @@ data class CloudStatus(
 fun NodeView.displayId(): String = shortId.uppercase()
 
 fun NodeView.distanceLabel(): String = Fmt.coord(lat, lon)
+
+/**
+ * Relays (repeaters and room servers) heard within [windowMs], most recently heard first.
+ * Used by the compact table on the Now screen.
+ */
+fun heardRelays(views: List<NodeView>, now: Long, windowMs: Long): List<NodeView> =
+    views.filter { it.isRelay && now - it.stat.lastSeen <= windowMs }
+        .sortedWith(compareByDescending<NodeView> { it.stat.lastSeen }.thenBy { it.name.lowercase() })

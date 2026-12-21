@@ -34,8 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.meshdriving.app.core.Fmt
+import io.meshdriving.app.data.CloudNode
 import io.meshdriving.app.data.Contact
 import io.meshdriving.app.data.NodeView
 import io.meshdriving.app.data.RxEvent
@@ -68,11 +71,19 @@ import io.meshdriving.app.ui.components.typeColor
 import io.meshdriving.app.ui.theme.Pal
 import io.meshdriving.app.ui.theme.T
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -80,6 +91,7 @@ private data class RxCluster(val lat: Double, val lon: Double, val count: Int, v
 
 private class MapHolder {
     var map: MapView? = null
+    var onCameraMoved: (() -> Unit)? = null
 }
 
 @Composable
@@ -99,10 +111,25 @@ fun MapScreen(
     val gpsEnabled by controller.location.gpsEnabled.collectAsStateWithLifecycle()
     val clock by controller.clock.collectAsStateWithLifecycle()
     val mapFollow by controller.settings.mapFollow.collectAsStateWithLifecycle()
+    val cloudStatus by controller.repo.cloudStatus.collectAsStateWithLifecycle()
 
     val holder = remember { MapHolder() }
     var mapReady by remember { mutableStateOf(false) }
     var selectedKey by remember { mutableStateOf<String?>(null) }
+    var selectedCloudKey by remember { mutableStateOf<String?>(null) }
+    var cloudCompanions by remember { mutableStateOf<List<CloudNode>>(emptyList()) }
+    var cameraReloadKey by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val debounceJob = remember { arrayOfNulls<Job>(1) }
+    val onCameraMoved: () -> Unit = remember {
+        {
+            debounceJob[0]?.cancel()
+            debounceJob[0] = scope.launch {
+                delay(300)
+                cameraReloadKey++
+            }
+        }
+    }
 
     // One-time osmdroid configuration (tile cache in app storage; no external permissions).
     remember {
@@ -116,6 +143,7 @@ fun MapScreen(
     val uplinkPubkey = currentNode?.pubkey ?: uplink.current?.key
     val viewsByKey = remember(nodeViews) { nodeViews.associateBy { it.key } }
     val locatedContacts = remember(contacts) { contacts.filter { it.lat != null && it.lon != null } }
+    val contactPubkeys = remember(contacts) { contacts.map { it.pubkey }.toHashSet() }
 
     // Aggregate geo-tagged observations into small clusters so the map stays readable.
     val clusters = remember(recentEvents) {
@@ -160,13 +188,38 @@ fun MapScreen(
                     mapController.setCenter(GeoPoint(20.0, 0.0))
                 }
                 holder.map = mv
+                mv.addMapListener(object : MapListener {
+                    override fun onScroll(event: ScrollEvent?): Boolean {
+                        holder.onCameraMoved?.invoke()
+                        return false
+                    }
+
+                    override fun onZoom(event: ZoomEvent?): Boolean {
+                        holder.onCameraMoved?.invoke()
+                        return false
+                    }
+                })
+                holder.onCameraMoved = onCameraMoved
                 mapReady = true
                 mv
             },
         )
 
+        // Load companion (chat node) entries from the cached online directory that fall inside the viewport.
+        LaunchedEffect(mapReady, cloudStatus.count, cameraReloadKey) {
+            val map = holder.map
+            if (!mapReady || map == null || cloudStatus.count <= 0) {
+                cloudCompanions = emptyList()
+                return@LaunchedEffect
+            }
+            val bb = map.boundingBox ?: return@LaunchedEffect
+            cloudCompanions = withContext(Dispatchers.IO) {
+                controller.repo.cloudCompanionsInBounds(bb.latSouth, bb.lonWest, bb.latNorth, bb.lonEast, 160)
+            }
+        }
+
         // Draw overlays whenever the underlying data changes.
-        LaunchedEffect(mapReady, locatedContacts, viewsByKey, uplinkPubkey, fix?.lat, fix?.lon, clusters, selectedKey) {
+        LaunchedEffect(mapReady, locatedContacts, viewsByKey, uplinkPubkey, fix?.lat, fix?.lon, clusters, selectedKey, cloudCompanions, selectedCloudKey, contactPubkeys) {
             val map = holder.map ?: return@LaunchedEffect
             if (!mapReady) return@LaunchedEffect
             val overlays = map.overlays
@@ -197,7 +250,7 @@ fun MapScreen(
                 val diamond = c.type == AdvType.REPEATER || c.type == AdvType.ROOM
                 val ring: Color? = when {
                     isSelected -> Pal.Text
-                    isUplink -> Pal.Amber
+                    isUplink -> Pal.Accent
                     else -> Pal.Bg
                 }
                 val ringWidth = if (isSelected || isUplink) 3.5f else 2f
@@ -213,12 +266,41 @@ fun MapScreen(
                 m.title = c.name
                 m.setOnMarkerClickListener { marker, _ ->
                     selectedKey = marker.id
+                    selectedCloudKey = null
                     true
                 }
                 overlays.add(m)
             }
 
-            // 3. My position
+            // 3. Companions (chat nodes) known from the optional online directory, limited to the viewport
+            cloudCompanions.forEach { cn ->
+                if (cn.pubkey in contactPubkeys) return@forEach
+                val lat = cn.lat ?: return@forEach
+                val lon = cn.lon ?: return@forEach
+                val isSelected = selectedCloudKey == cn.pubkey
+                val m = Marker(map)
+                m.position = GeoPoint(lat, lon)
+                val ring = if (isSelected) Pal.Text else Pal.Bg
+                m.icon = shapeIcon(
+                    ctx,
+                    Pal.Good.copy(alpha = if (isSelected) 0.9f else 0.55f).toArgb(),
+                    diamond = false,
+                    sizeDp = if (isSelected) 14 else 10,
+                    ring = ring.toArgb(),
+                    ringWidthDp = if (isSelected) 3f else 1.5f,
+                )
+                m.setAnchor(0.5f, 0.5f)
+                m.id = "cloud:${cn.pubkey}"
+                m.title = cn.name
+                m.setOnMarkerClickListener { marker, _ ->
+                    selectedCloudKey = marker.id.removePrefix("cloud:")
+                    selectedKey = null
+                    true
+                }
+                overlays.add(m)
+            }
+
+            // 4. My position
             val f = fix
             if (f != null) {
                 val m = Marker(map)
@@ -272,26 +354,27 @@ fun MapScreen(
             Panel(padding = 10.dp, color = Pal.Surface.copy(alpha = 0.94f)) {
                 SectionLabel("MAP LAYERS", color = Pal.Dim)
                 Spacer(Modifier.height(6.dp))
-                LegendRow(Pal.Amber, "Repeater")
+                LegendRow(Pal.Accent, "Repeater")
                 LegendRow(Pal.Info, "Room server")
-                LegendRow(Pal.Good, "Chat node")
+                LegendRow(Pal.Good, "Companion / chat node")
+                LegendRow(Pal.Good.copy(alpha = 0.55f), "Companion (directory)", dot = true)
                 LegendRow(Pal.Poor, "Weak observation", dot = true)
                 LegendRow(Pal.Good, "Strong observation", dot = true)
                 LegendRow(Pal.Info, "You", ring = true)
             }
             val locatedCount = locatedContacts.size
-            val noGeo = locatedCount == 0 && fix == null
+            val noGeo = locatedCount == 0 && fix == null && cloudCompanions.isEmpty()
             if (noGeo) {
                 Panel(padding = 12.dp, color = Pal.Elevated, borderColor = Pal.OutlineSoft, modifier = Modifier.width(236.dp)) {
                     Text("No located nodes yet", style = T.Heading.copy(fontSize = 14.sp))
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "Repeaters with GPS coordinates in their adverts — or from the online directory — appear here as diamonds. Start a drive to plot observations.",
+                        "Repeaters, room servers and companions with GPS coordinates in their adverts — or from the online directory — appear here as diamonds and circles. Start a drive to plot observations.",
                         style = T.Caption.copy(fontSize = 11.5.sp),
                     )
                 }
             } else if (!gpsEnabled && fix == null) {
-                Panel(padding = 10.dp, color = Pal.Amber.copy(alpha = 0.10f), borderColor = Pal.Amber.copy(alpha = 0.35f), modifier = Modifier.width(210.dp)) {
+                Panel(padding = 10.dp, color = Pal.Accent.copy(alpha = 0.10f), borderColor = Pal.Accent.copy(alpha = 0.35f), modifier = Modifier.width(210.dp)) {
                     Text("Turn on phone location to see your position and plot observations.", style = T.Caption.copy(color = Pal.Text, fontSize = 11.5.sp))
                 }
             }
@@ -348,7 +431,7 @@ fun MapScreen(
                 MapControlButton(
                     icon = Icons.Rounded.CellTower,
                     active = true,
-                    contentDescription = "Center on current uplink",
+                    contentDescription = "Center on likely last-hop repeater",
                     onClick = {
                         val map = holder.map ?: return@MapControlButton
                         upContact.lat?.let { la ->
@@ -384,10 +467,22 @@ fun MapScreen(
                     contact = contact,
                     view = view,
                     clock = clock,
-                    isUplink = contact.pubkey == uplinkPubkey,
+                    isLastHop = contact.pubkey == uplinkPubkey,
                     onClose = { selectedKey = null },
                     onDetails = { view?.let { onOpenNode(it.key) } },
                     onTrace = { onTrace(contact) },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                )
+            }
+        }
+        val selCloud = selectedCloudKey
+        if (selCloud != null && sel == null) {
+            val cn = cloudCompanions.firstOrNull { it.pubkey == selCloud }
+            if (cn != null) {
+                SelectedCloudCard(
+                    node = cn,
+                    clock = clock,
+                    onClose = { selectedCloudKey = null },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
                 )
             }
@@ -427,12 +522,12 @@ private fun MapControlButton(icon: androidx.compose.ui.graphics.vector.ImageVect
         modifier = Modifier
             .size(44.dp)
             .clip(shape)
-            .background(if (active) Pal.Amber else Pal.Surface.copy(alpha = 0.95f))
-            .border(1.dp, if (active) Pal.Amber else Pal.Outline, shape)
+            .background(if (active) Pal.Accent else Pal.Surface.copy(alpha = 0.95f))
+            .border(1.dp, if (active) Pal.Accent else Pal.Outline, shape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = if (active) Pal.OnAmber else Pal.Text, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = contentDescription, tint = if (active) Pal.OnAccent else Pal.Text, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -441,7 +536,7 @@ private fun SelectedNodeCard(
     contact: Contact,
     view: NodeView?,
     clock: Long,
-    isUplink: Boolean,
+    isLastHop: Boolean,
     onClose: () -> Unit,
     onDetails: () -> Unit,
     onTrace: () -> Unit,
@@ -455,7 +550,7 @@ private fun SelectedNodeCard(
                 Text(contact.name, style = T.Heading.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("#${contact.pubkey.take(8).uppercase()} · ${Fmt.coord(contact.lat, contact.lon)}", style = T.MonoSmall.copy(fontSize = 11.sp, color = Pal.Muted), maxLines = 1)
             }
-            if (isUplink) Pill("UPLINK", Pal.Amber)
+            if (isLastHop) Pill("LAST HOP", Pal.Accent)
             Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier.size(30.dp).clip(CircleShape).clickable { onClose() },
@@ -475,8 +570,37 @@ private fun SelectedNodeCard(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (view != null) MiniAction("DETAILS", Pal.Text, onClick = onDetails)
-            if (contact.isRelay) MiniAction("TRACE", Pal.Amber, onClick = onTrace)
+            if (contact.isRelay) MiniAction("TRACE", Pal.Accent, onClick = onTrace)
         }
+    }
+}
+
+@Composable
+private fun SelectedCloudCard(
+    node: CloudNode,
+    clock: Long,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Panel(modifier = modifier.fillMaxWidth(), color = Pal.Elevated, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TypeBadge(node.type)
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(node.name.ifBlank { "Unnamed companion" }, style = T.Heading.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("#${node.pubkey.take(8).uppercase()} · ${Fmt.coord(node.lat, node.lon)}", style = T.MonoSmall.copy(fontSize = 11.sp, color = Pal.Muted), maxLines = 1)
+            }
+            Box(
+                modifier = Modifier.size(30.dp).clip(CircleShape).clickable { onClose() },
+                contentAlignment = Alignment.Center,
+            ) { Text("✕", style = T.Body.copy(color = Pal.Muted, fontSize = 14.sp)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (node.lastAdvert > 0) "Companion from the online directory · last advert ${Fmt.relative(node.lastAdvert, clock)} · not heard by this companion yet."
+            else "Companion from the online directory · not heard by this companion yet.",
+            style = T.Caption.copy(fontSize = 12.sp),
+        )
     }
 }
 

@@ -206,7 +206,7 @@ class Repository(
             hashHex = packet.lastHopHash ?: return@withContext null
             contact = resolveOrLearn(hashHex)
         } else if (advert != null && (advert.type == AdvType.REPEATER || advert.type == AdvType.ROOM)) {
-            // Direct (zero-hop) advert from a relay: it is the node itself, not a carrier.
+            // Direct (zero-hop) advert from a relay: it is the node itself, not a forwarding hop.
             contact = _contactsByPubkey.value[advert.pubkey]
             hashHex = advert.pubkey.take(packet.hashSize * 2)
         } else {
@@ -336,14 +336,14 @@ class Repository(
         if (_cloudStatus.value.importing) return@withContext
         _cloudStatus.value = _cloudStatus.value.copy(importing = true, progress = 0f, message = "Downloading directory…")
         val result = cloud.refresh { count ->
-            _cloudStatus.value = _cloudStatus.value.copy(message = "Downloading… ${"%,d".format(Locale.US, count)} relays")
+            _cloudStatus.value = _cloudStatus.value.copy(message = "Downloading… ${"%,d".format(Locale.US, count)} nodes")
         }
         result.fold(
             onSuccess = { count ->
                 val resolved = mergeUnknownNodesWithCloud()
                 _cloudStatus.value = cloud.status().copy(
                     importing = false,
-                    message = if (resolved > 0) "Imported ${"%,d".format(Locale.US, count)} relays · resolved $resolved unknown nodes" else "Imported ${"%,d".format(Locale.US, count)} relays",
+                    message = if (resolved > 0) "Imported ${"%,d".format(Locale.US, count)} nodes · resolved $resolved unknown nodes" else "Imported ${"%,d".format(Locale.US, count)} nodes",
                 )
                 reloadContacts()
                 reloadNodes()
@@ -352,6 +352,13 @@ class Repository(
                 _cloudStatus.value = cloud.status().copy(importing = false, message = "Update failed: ${e.message ?: "network error"}")
             },
         )
+    }
+
+    /** Companions (chat nodes) from the cached directory inside a map viewport. */
+    suspend fun cloudCompanionsInBounds(
+        south: Double, west: Double, north: Double, east: Double, limit: Int = 160,
+    ): List<CloudNode> = withContext(Dispatchers.IO) {
+        db.cloudNodesInBounds(listOf(AdvType.CHAT), south, west, north, east, limit)
     }
 
     /** Resolves already-seen unknown nodes ("h:<hash>") against the directory. */

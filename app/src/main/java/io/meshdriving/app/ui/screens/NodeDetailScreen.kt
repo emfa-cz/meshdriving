@@ -146,7 +146,7 @@ fun NodeDetailScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TypeBadge(node.type)
                     if (node.nameSource == "contact") Pill("COMPANION CONTACT", Pal.Good)
-                    if (node.nameSource == "advert") Pill("ADVERT", Pal.Amber)
+                    if (node.nameSource == "advert") Pill("ADVERT", Pal.Accent)
                     if (node.nameSource == "cloud") Pill("DIRECTORY", Pal.Info)
                     if (node.stat.key.startsWith("h:")) Pill("UNRESOLVED", Pal.Poor)
                 }
@@ -159,7 +159,7 @@ fun NodeDetailScreen(
                         style = T.MonoSmall.copy(fontSize = 11.5.sp, color = Pal.Text, lineHeight = 17.sp),
                     )
                     Spacer(Modifier.height(8.dp))
-                    MiniAction("COPY KEY", Pal.Amber, icon = Icons.Rounded.ContentCopy) {
+                    MiniAction("COPY KEY", Pal.Accent, icon = Icons.Rounded.ContentCopy) {
                         clipboard.setText(AnnotatedString(node.pubkey))
                         controller.postMessage("Public key copied to clipboard", false)
                     }
@@ -216,7 +216,7 @@ fun NodeDetailScreen(
         // ------------------------------------------------------------- Stats
         item(key = "stats") {
             Panel(padding = 15.dp) {
-                SectionLabel("OBSERVED RF", color = Pal.Amber)
+                SectionLabel("OBSERVED RF", color = Pal.Accent)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricCell("LAST SNR", Fmt.snrShort(node.stat.lastSnr), Modifier.weight(1f), valueColor = snrColor(node.stat.lastSnr), sub = "dB", valueSize = 17.sp)
@@ -242,7 +242,7 @@ fun NodeDetailScreen(
         // ----------------------------------------------------------- Actions
         item(key = "actions") {
             Panel(padding = 15.dp) {
-                SectionLabel("ACTIVE TOOLS", color = Pal.Amber)
+                SectionLabel("ACTIVE TOOLS", color = Pal.Accent)
                 Spacer(Modifier.height(10.dp))
                 if (contact == null) {
                     Text(
@@ -310,7 +310,7 @@ fun NodeDetailScreen(
                             HopChip("YOU", Pal.Good)
                             hops.forEach { h ->
                                 Text("›", style = T.Body.copy(color = Pal.Dim, fontSize = 15.sp))
-                                HopChip(h.uppercase(), Pal.Amber)
+                                HopChip(h.uppercase(), Pal.Accent)
                             }
                             Text("›", style = T.Body.copy(color = Pal.Dim, fontSize = 15.sp))
                             HopChip(contact.shortId.uppercase(), Pal.Text)
@@ -339,7 +339,7 @@ fun NodeDetailScreen(
         item(key = "history") {
             Panel(padding = 15.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel("RF HISTORY", color = Pal.Amber, modifier = Modifier.weight(1f))
+                    SectionLabel("RF HISTORY", color = Pal.Accent, modifier = Modifier.weight(1f))
                     Text("${events.size} sample${if (events.size == 1) "" else "s"}", style = T.MonoSmall.copy(fontSize = 11.sp, color = Pal.Dim))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -373,7 +373,7 @@ fun NodeDetailScreen(
                     Spacer(Modifier.height(4.dp))
                     LineChart(
                         points = snrPoints,
-                        color = Pal.Amber,
+                        color = Pal.Accent,
                         height = 150.dp,
                         includeZero = true,
                         yFormatter = { Fmt.snrShort(it) },
@@ -456,14 +456,14 @@ private fun RangeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (selected) Pal.Amber else Pal.Surface)
-            .border(1.dp, if (selected) Pal.Amber else Pal.Outline, shape)
+            .background(if (selected) Pal.Accent else Pal.Surface)
+            .border(1.dp, if (selected) Pal.Accent else Pal.Outline, shape)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(
             label,
-            style = T.MonoSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Pal.OnAmber else Pal.Muted),
+            style = T.MonoSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Pal.OnAccent else Pal.Muted),
         )
     }
 }

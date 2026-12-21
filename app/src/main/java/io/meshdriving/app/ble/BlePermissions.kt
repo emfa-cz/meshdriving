@@ -10,7 +10,6 @@ data class ScannedDevice(
     val address: String,
     val name: String?,
     val rssi: Int,
-    val hasMeshCoreService: Boolean,
     val bonded: Boolean,
 )
 

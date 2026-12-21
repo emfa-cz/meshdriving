@@ -108,7 +108,7 @@ fun ConnectSheet(controller: AppController, onDismiss: () -> Unit) {
             // Sheet header
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    SectionLabel("COMPANION LINK", color = Pal.Amber)
+                    SectionLabel("COMPANION LINK", color = Pal.Accent)
                     Spacer(Modifier.height(4.dp))
                     Text("Bluetooth connection", style = T.Title.copy(fontSize = 22.sp))
                 }
@@ -157,11 +157,11 @@ fun ConnectSheet(controller: AppController, onDismiss: () -> Unit) {
                 is BleConnectionState.Connecting -> {
                     Panel(color = Pal.Elevated) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Pal.Amber)
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Pal.Accent)
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(st.name ?: "Companion", style = T.Heading)
-                                Text(st.step, style = T.Caption, color = Pal.Amber)
+                                Text(st.step, style = T.Caption, color = Pal.Accent)
                                 Text(st.address, style = T.MonoSmall.copy(fontSize = 11.sp, color = Pal.Dim))
                             }
                         }
@@ -235,7 +235,7 @@ fun ConnectSheet(controller: AppController, onDismiss: () -> Unit) {
 
                     btIssue?.let { issue ->
                         Spacer(Modifier.height(10.dp))
-                        Panel(color = Pal.Amber.copy(alpha = 0.08f), borderColor = Pal.Amber.copy(alpha = 0.35f)) {
+                        Panel(color = Pal.Accent.copy(alpha = 0.08f), borderColor = Pal.Accent.copy(alpha = 0.35f)) {
                             Text(issue, style = T.Body.copy(color = Pal.Text))
                             Spacer(Modifier.height(8.dp))
                             ActionButton("Bluetooth settings", onClick = {
@@ -253,20 +253,25 @@ fun ConnectSheet(controller: AppController, onDismiss: () -> Unit) {
 
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel("NEARBY DEVICES", modifier = Modifier.weight(1f))
+                        SectionLabel("MESHCORE COMPANIONS", modifier = Modifier.weight(1f))
                         if (scanning) {
-                            PulseDot(Pal.Amber, active = true, size = 7.dp)
+                            PulseDot(Pal.Accent, active = true, size = 7.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text("SCANNING", style = T.Label.copy(fontSize = 10.sp, color = Pal.Amber))
+                            Text("SCANNING", style = T.Label.copy(fontSize = 10.sp, color = Pal.Accent))
                         }
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Only BLE devices advertising the MeshCore UART service are listed.",
+                        style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim),
+                    )
                     Spacer(Modifier.height(8.dp))
 
                     if (results.isEmpty()) {
                         Panel(color = Pal.Elevated, borderColor = Pal.OutlineSoft) {
                             Text(
-                                if (scanning) "Listening for BLE advertisers… MeshCore companions advertise the Nordic UART service and usually appear within a few seconds."
-                                else "No scan running. Put your MeshCore companion in range and tap Scan.",
+                                if (scanning) "Listening for MeshCore companions… They advertise the Nordic UART service and usually appear within a few seconds. Other Bluetooth devices are ignored."
+                                else "No scan running. Put your MeshCore companion in range and tap Scan for companions.",
                                 style = T.Caption,
                             )
                         }
@@ -291,20 +296,16 @@ fun ConnectSheet(controller: AppController, onDismiss: () -> Unit) {
 
 @Composable
 private fun DeviceRow(dev: ScannedDevice, onConnect: () -> Unit) {
-    Panel(onClick = onConnect, padding = 13.dp, color = if (dev.hasMeshCoreService) Pal.Elevated else Pal.Surface) {
+    Panel(onClick = onConnect, padding = 13.dp, color = Pal.Elevated) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        dev.name?.takeIf { it.isNotBlank() } ?: "Unnamed device",
+                        dev.name?.takeIf { it.isNotBlank() } ?: "Unnamed MeshCore device",
                         style = T.Body.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
                         maxLines = 1,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (dev.hasMeshCoreService) {
-                        Spacer(Modifier.width(8.dp))
-                        Pill("MESHCORE", Pal.Amber)
-                    }
                     if (dev.bonded) {
                         Spacer(Modifier.width(6.dp))
                         Pill("PAIRED", Pal.Good)

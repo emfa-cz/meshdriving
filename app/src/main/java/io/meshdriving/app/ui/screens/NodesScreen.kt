@@ -157,7 +157,7 @@ fun NodesScreen(
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    SectionLabel("MESHDRIVING · DIRECTORY", color = Pal.Amber)
+                    SectionLabel("MESHDRIVING · DIRECTORY", color = Pal.Accent)
                     Spacer(Modifier.height(3.dp))
                     Text("Nodes", style = T.Title)
                 }
@@ -219,14 +219,14 @@ fun NodesScreen(
                         onValueChange = { query = it },
                         singleLine = true,
                         textStyle = T.Body.copy(fontSize = 14.sp),
-                        cursorBrush = SolidColor(Pal.Amber),
+                        cursorBrush = SolidColor(Pal.Accent),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (query.isNotEmpty()) {
                     Text(
                         "CLEAR",
-                        style = T.Label.copy(fontSize = 10.sp, color = Pal.Amber),
+                        style = T.Label.copy(fontSize = 10.sp, color = Pal.Accent),
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { query = "" }.padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
@@ -273,7 +273,7 @@ fun NodesScreen(
                                 text = {
                                     Text(
                                         s.label,
-                                        style = T.Body.copy(fontSize = 14.sp, color = if (s == sort) Pal.Amber else Pal.Text),
+                                        style = T.Body.copy(fontSize = 14.sp, color = if (s == sort) Pal.Accent else Pal.Text),
                                     )
                                 },
                                 onClick = { sort = s; sortMenu = false },
@@ -337,8 +337,8 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (selected) Pal.Amber else Pal.Surface)
-            .border(1.dp, if (selected) Pal.Amber else Pal.Outline, shape)
+            .background(if (selected) Pal.Accent else Pal.Surface)
+            .border(1.dp, if (selected) Pal.Accent else Pal.Outline, shape)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
@@ -347,7 +347,7 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
             style = T.Body.copy(
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (selected) Pal.OnAmber else Pal.Muted,
+                color = if (selected) Pal.OnAccent else Pal.Muted,
             ),
             maxLines = 1,
         )
@@ -394,7 +394,7 @@ private fun NodeCard(v: NodeView, clock: Long, onOpen: () -> Unit, onTrace: () -
                 overflow = TextOverflow.Ellipsis,
             )
             if (v.canTrace) {
-                MiniAction("TRACE", Pal.Amber, onClick = onTrace)
+                MiniAction("TRACE", Pal.Accent, onClick = onTrace)
             }
             Spacer(Modifier.width(4.dp))
             Text("DETAILS ›", style = T.Label.copy(fontSize = 10.sp, color = Pal.Muted))

@@ -11,7 +11,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Field-instrument palette: deep blue-black panels, warm amber signal accents. */
+/** Field-instrument palette: deep blue-black panels, blue signal accents. */
 object Pal {
     val Bg = Color(0xFF0B1014)
     val Surface = Color(0xFF131A21)
@@ -22,12 +22,12 @@ object Pal {
     val Text = Color(0xFFE6EDF3)
     val Muted = Color(0xFF9FB0BC)
     val Dim = Color(0xFF6B7D8B)
-    val Amber = Color(0xFFFFC857)
+    val Accent = Color(0xFF4C8DFF)
     val Good = Color(0xFF5FE3A1)
     val Poor = Color(0xFFFF6B57)
-    val Info = Color(0xFF6FD3FF)
+    val Info = Color(0xFF58D6E6)
     val Violet = Color(0xFFB69CFF)
-    val OnAmber = Color(0xFF1A1405)
+    val OnAccent = Color(0xFF05122B)
 }
 
 val Mono: FontFamily = FontFamily.Monospace
@@ -41,7 +41,7 @@ object T {
         letterSpacing = 1.6.sp,
         color = Pal.Muted,
     )
-    val LabelAccent = Label.copy(color = Pal.Amber)
+    val LabelAccent = Label.copy(color = Pal.Accent)
     val MonoValue = TextStyle(
         fontFamily = Mono,
         fontWeight = FontWeight.SemiBold,
@@ -87,10 +87,10 @@ object T {
 }
 
 private val Scheme = darkColorScheme(
-    primary = Pal.Amber,
-    onPrimary = Pal.OnAmber,
-    primaryContainer = Pal.Amber,
-    onPrimaryContainer = Pal.OnAmber,
+    primary = Pal.Accent,
+    onPrimary = Pal.OnAccent,
+    primaryContainer = Pal.Accent,
+    onPrimaryContainer = Pal.OnAccent,
     secondary = Pal.Good,
     onSecondary = Color(0xFF062014),
     tertiary = Pal.Info,

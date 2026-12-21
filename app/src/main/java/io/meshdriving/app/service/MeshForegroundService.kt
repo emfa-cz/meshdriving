@@ -75,7 +75,7 @@ class MeshForegroundService : Service() {
                             if (share != null) "${node.name} (${Fmt.percent(share)})" else node.name
                         }
                         val link = rssi?.let { "Link ${Fmt.rssi(it)}" } ?: "Link —"
-                        text = if (c != null) "Carrier: $c · $link" else link
+                        text = if (c != null) "Last hop: $c · $link" else link
                     }
                     driveActive -> {
                         title = "Recording drive"

@@ -43,9 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +58,7 @@ import io.meshdriving.app.core.Fmt
 import io.meshdriving.app.data.Contact
 import io.meshdriving.app.data.DriveState
 import io.meshdriving.app.data.NodeView
-import io.meshdriving.app.domain.UplinkCandidate
+import io.meshdriving.app.data.heardRelays
 import io.meshdriving.app.domain.UplinkEvaluation
 import io.meshdriving.app.protocol.AdvType
 import io.meshdriving.app.protocol.PayloadType
@@ -108,6 +110,7 @@ fun NowScreen(
     val traceRunning by controller.traceRunning.collectAsStateWithLifecycle()
     val discoveryRunning by controller.discoveryRunning.collectAsStateWithLifecycle()
     val uplinkWindow by controller.settings.uplinkWindowSec.collectAsStateWithLifecycle()
+    val visibleWindowMin by controller.settings.visibleWindowMin.collectAsStateWithLifecycle()
     val autoTraceSec by controller.settings.autoTraceSec.collectAsStateWithLifecycle()
     val lastDeviceName by controller.settings.lastDeviceName.collectAsStateWithLifecycle()
     val lastDeviceAddr by controller.settings.lastDeviceAddress.collectAsStateWithLifecycle()
@@ -140,6 +143,10 @@ fun NowScreen(
     }
 
     val viewsByKey = remember(nodeViews) { nodeViews.associateBy { it.key } }
+    val relayWindowText = if (visibleWindowMin >= 60 && visibleWindowMin % 60 == 0) "${visibleWindowMin / 60} h" else "$visibleWindowMin min"
+    val heardRelayViews = remember(nodeViews, clock, visibleWindowMin) {
+        heardRelays(nodeViews, clock, visibleWindowMin * 60_000L)
+    }
     val connected = bleState is BleConnectionState.Connected
     val live = lastRxTs > 0 && clock - lastRxTs < 8_000
 
@@ -152,7 +159,7 @@ fun NowScreen(
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    SectionLabel("MESHDRIVING · FIELD LINK", color = Pal.Amber)
+                    SectionLabel("MESHDRIVING · FIELD LINK", color = Pal.Accent)
                     Spacer(Modifier.height(3.dp))
                     Text("Now", style = T.Title)
                 }
@@ -164,13 +171,13 @@ fun NowScreen(
         if (!connected) {
             item(key = "disconnected") {
                 when (val st = bleState) {
-                    is BleConnectionState.Connecting -> Panel(color = Pal.Elevated, borderColor = Pal.Amber.copy(alpha = 0.35f)) {
+                    is BleConnectionState.Connecting -> Panel(color = Pal.Elevated, borderColor = Pal.Accent.copy(alpha = 0.35f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Pal.Amber)
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Pal.Accent)
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(st.name ?: "MeshCore companion", style = T.Heading)
-                                Text(st.step, style = T.Caption, color = Pal.Amber)
+                                Text(st.step, style = T.Caption, color = Pal.Accent)
                                 Text(st.address, style = T.MonoSmall.copy(fontSize = 11.sp, color = Pal.Dim))
                             }
                             ActionButton("Cancel", onClick = { controller.disconnect() })
@@ -180,19 +187,19 @@ fun NowScreen(
                     }
 
                     else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Panel(color = Pal.Elevated, borderColor = Pal.Amber.copy(alpha = 0.28f), padding = 18.dp) {
+                        Panel(color = Pal.Elevated, borderColor = Pal.Accent.copy(alpha = 0.28f), padding = 18.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
-                                    modifier = Modifier.size(44.dp).clip(CircleShape).background(Pal.Amber.copy(alpha = 0.12f)),
+                                    modifier = Modifier.size(44.dp).clip(CircleShape).background(Pal.Accent.copy(alpha = 0.12f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(Icons.Rounded.Bluetooth, contentDescription = null, tint = Pal.Amber, modifier = Modifier.size(22.dp))
+                                    Icon(Icons.Rounded.Bluetooth, contentDescription = null, tint = Pal.Accent, modifier = Modifier.size(22.dp))
                                 }
                                 Spacer(Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("No companion linked", style = T.Heading)
                                     Spacer(Modifier.height(2.dp))
-                                    Text("Connect your MeshCore BLE companion to read mesh traffic and find the repeater carrying your packets.", style = T.Caption)
+                                    Text("Connect your MeshCore BLE companion to read mesh traffic and see which repeater delivered the latest flooded packets.", style = T.Caption)
                                 }
                             }
                             Spacer(Modifier.height(16.dp))
@@ -237,18 +244,18 @@ fun NowScreen(
             }
         }
 
-        // ------------------------------------------------------ Uplink hero
+        // ------------------------------------------ Likely last-hop repeater
         if (connected) {
             item(key = "uplink") {
-                UplinkHero(
+                LastHopHero(
                     uplink = uplink,
                     node = currentNode,
                     windowSec = uplinkWindow,
+                    now = clock,
                     live = live,
                     ready = ready,
                     initStep = initStep,
                     lastError = lastError,
-                    viewsByKey = viewsByKey,
                     traceBusy = traceRunning != null || discoveryRunning != null,
                     refreshing = refreshing,
                     autoTraceSec = autoTraceSec,
@@ -262,6 +269,17 @@ fun NowScreen(
                             }
                         }
                     },
+                )
+            }
+
+            // Compact table of repeaters the companion currently hears
+            item(key = "repeaters") {
+                HeardRepeatersPanel(
+                    relays = heardRelayViews,
+                    lastHopKey = uplink.current?.key,
+                    windowText = relayWindowText,
+                    clock = clock,
+                    onOpenNode = onOpenNode,
                 )
             }
 
@@ -344,8 +362,8 @@ fun NowScreen(
                                 .padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("VIEW LOG", style = T.Label.copy(fontSize = 10.5.sp, color = Pal.Amber))
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Pal.Amber, modifier = Modifier.size(15.dp))
+                            Text("VIEW LOG", style = T.Label.copy(fontSize = 10.5.sp, color = Pal.Accent))
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Pal.Accent, modifier = Modifier.size(15.dp))
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -404,7 +422,7 @@ private fun ConnectionPill(state: BleConnectionState, linkRssi: Int?, deviceName
     val shape = RoundedCornerShape(50)
     val (color, label) = when (state) {
         is BleConnectionState.Connected -> Pal.Good to "Connected"
-        is BleConnectionState.Connecting -> Pal.Amber to "Linking"
+        is BleConnectionState.Connecting -> Pal.Accent to "Linking"
         is BleConnectionState.Failed -> Pal.Poor to "Retry"
         else -> Pal.Dim to "Offline"
     }
@@ -433,15 +451,15 @@ private fun ConnectionPill(state: BleConnectionState, linkRssi: Int?, deviceName
 }
 
 @Composable
-private fun UplinkHero(
+private fun LastHopHero(
     uplink: UplinkEvaluation,
     node: NodeView?,
     windowSec: Int,
+    now: Long,
     live: Boolean,
     ready: Boolean,
     initStep: String?,
     lastError: String?,
-    viewsByKey: Map<String, NodeView>,
     traceBusy: Boolean,
     refreshing: Boolean,
     autoTraceSec: Int,
@@ -455,11 +473,11 @@ private fun UplinkHero(
     }
     Panel(
         color = Pal.Surface,
-        borderColor = if (current != null) Pal.Amber.copy(alpha = 0.38f) else Pal.Outline,
+        borderColor = if (current != null) Pal.Accent.copy(alpha = 0.38f) else Pal.Outline,
         padding = 18.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel("CURRENT UPLINK", color = Pal.Amber, modifier = Modifier.weight(1f))
+            SectionLabel("LIKELY LAST-HOP REPEATER", color = Pal.Accent, modifier = Modifier.weight(1f))
             LiveDot(active = live)
             Spacer(Modifier.width(6.dp))
             Text(
@@ -471,11 +489,11 @@ private fun UplinkHero(
 
         if (!ready) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp, color = Pal.Amber)
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp, color = Pal.Accent)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Preparing companion…", style = T.Heading)
-                    Text(initStep ?: "Syncing contacts", style = T.Caption, color = Pal.Amber)
+                    Text(initStep ?: "Syncing contacts", style = T.Caption, color = Pal.Accent)
                 }
             }
             return@Panel
@@ -487,17 +505,17 @@ private fun UplinkHero(
                     modifier = Modifier.size(40.dp).clip(CircleShape).background(Pal.Elevated),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Sensors, contentDescription = null, tint = Pal.Amber, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Sensors, contentDescription = null, tint = Pal.Accent, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Listening for flooded traffic", style = T.Heading.copy(fontSize = 18.sp))
-                    Text("No carrier in the last $windowLabel", style = T.Caption, color = Pal.Amber)
+                    Text("No relayed packets in the last $windowLabel", style = T.Caption, color = Pal.Accent)
                 }
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "The carrier is inferred from packets relayed by repeaters. Adverts and messages count; direct packets do not. Keep the companion powered and within range of active repeaters.",
+                "The last-hop repeater is inferred from flooded packets relayed by repeaters. Adverts and messages count; direct packets do not. Keep the companion powered and within range of active repeaters.",
                 style = T.Caption,
             )
             if (lastError != null) {
@@ -515,13 +533,13 @@ private fun UplinkHero(
             return@Panel
         }
 
-        val carrierName = node?.name ?: if (current.key.startsWith("h:")) "Unresolved carrier" else "Node ${current.key.take(8).uppercase()}"
-        val carrierType = node?.type ?: -1
+        val lastHopName = node?.name ?: if (current.key.startsWith("h:")) "Unresolved repeater" else "Node ${current.key.take(8).uppercase()}"
+        val lastHopType = node?.type ?: -1
         val idText = node?.shortId?.uppercase() ?: current.key.removePrefix("h:").uppercase()
-        Text(carrierName, style = T.Title.copy(fontSize = 26.sp, lineHeight = 31.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(lastHopName, style = T.Title.copy(fontSize = 26.sp, lineHeight = 31.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (carrierType >= 0) TypeBadge(carrierType)
+            if (lastHopType >= 0) TypeBadge(lastHopType)
             Text("#$idText", style = T.MonoSmall.copy(fontSize = 12.5.sp, color = Pal.Muted))
             if (node?.nameSource == "cloud") Pill("DIRECTORY", Pal.Info)
             if (node?.nameSource == "advert") Pill("ADVERT", Pal.Dim)
@@ -532,14 +550,14 @@ private fun UplinkHero(
             Text("Confidence", style = T.Caption, modifier = Modifier.weight(1f))
             Text(
                 "${Fmt.percent(current.share)} · ${uplink.confidenceLabel}",
-                style = T.MonoSmall.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Pal.Amber),
+                style = T.MonoSmall.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Pal.Accent),
             )
         }
         Spacer(Modifier.height(6.dp))
-        ShareBar(current.share.toFloat(), Pal.Amber, height = 8.dp)
+        ShareBar(current.share.toFloat(), Pal.Accent, height = 8.dp)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Inferred from ${uplink.totalEvents} flooded packet${if (uplink.totalEvents == 1) "" else "s"} in the last $windowLabel · last heard ${Fmt.relative(current.lastTs, System.currentTimeMillis())}",
+            "Inferred from ${uplink.totalEvents} flooded packet${if (uplink.totalEvents == 1) "" else "s"} in the last $windowLabel · last heard ${Fmt.relative(current.lastTs, now)}",
             style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim),
         )
 
@@ -553,7 +571,7 @@ private fun UplinkHero(
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ActionButton(
-                text = if (traceBusy) "Tracing…" else "Trace uplink",
+                text = if (traceBusy) "Tracing…" else "Trace last hop",
                 onClick = onTrace,
                 modifier = Modifier.weight(1f),
                 primary = true,
@@ -571,48 +589,124 @@ private fun UplinkHero(
         if (node?.canTrace != true) {
             Spacer(Modifier.height(8.dp))
             Text(
-                if (node?.contact == null) "This carrier is not a synced relay contact yet. Refresh contacts or import the directory to trace it."
+                if (node?.contact == null) "This repeater is not a synced contact yet. Refresh contacts or import the directory to trace it."
                 else "Tracing is available for repeaters and room servers.",
                 style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim),
             )
         } else if (autoTraceSec > 0) {
             Spacer(Modifier.height(8.dp))
-            Text("Auto-trace of the current uplink runs every ${autoTraceSec}s.", style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim))
-        }
-
-        if (uplink.alternatives.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.OutlineSoft))
-            Spacer(Modifier.height(12.dp))
-            SectionLabel("OTHER CARRIERS IN WINDOW", color = Pal.Dim)
-            Spacer(Modifier.height(8.dp))
-            uplink.alternatives.take(3).forEach { alt ->
-                AltCarrierRow(alt, viewsByKey[alt.key])
-            }
+            Text("Auto-trace of the likely last-hop repeater runs every ${autoTraceSec}s.", style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim))
         }
     }
 }
 
 @Composable
-private fun AltCarrierRow(alt: UplinkCandidate, view: NodeView?) {
-    val name = view?.name ?: if (alt.key.startsWith("h:")) "Unknown ${alt.key.removePrefix("h:").uppercase()}" else alt.key.take(8).uppercase()
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(Pal.Dim))
-        Spacer(Modifier.width(9.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(name, style = T.Body.copy(fontSize = 13.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun HeardRepeatersPanel(
+    relays: List<NodeView>,
+    lastHopKey: String?,
+    windowText: String,
+    clock: Long,
+    onOpenNode: (String) -> Unit,
+) {
+    val head = T.Label.copy(fontSize = 9.sp, letterSpacing = 1.0.sp, color = Pal.Dim)
+    Panel(padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("REPEATERS HEARD", color = Pal.Accent, modifier = Modifier.weight(1f))
             Text(
-                "${alt.count} pkt${if (alt.count == 1) "" else "s"} · last ${Fmt.snr(alt.lastSnr)}",
+                if (relays.isEmpty()) "last $windowText" else "${relays.size} · last $windowText",
                 style = T.MonoSmall.copy(fontSize = 10.5.sp, color = Pal.Dim),
-                maxLines = 1,
             )
         }
-        ShareBar(alt.share.toFloat(), Pal.Muted, modifier = Modifier.width(52.dp), height = 4.dp)
-        Spacer(Modifier.width(8.dp))
-        Text(Fmt.percent(alt.share), style = T.MonoSmall.copy(fontSize = 12.sp, color = Pal.Muted, fontWeight = FontWeight.SemiBold))
+        Spacer(Modifier.height(10.dp))
+        if (relays.isEmpty()) {
+            Text(
+                "No repeaters or room servers heard in the last $windowText. They appear here as soon as the companion receives their advert or a relayed packet.",
+                style = T.Caption.copy(fontSize = 12.sp),
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+                Spacer(Modifier.width(16.dp))
+                Text("NAME", style = head, modifier = Modifier.weight(1f))
+                Text("SNR", style = head, modifier = Modifier.width(46.dp), textAlign = TextAlign.End)
+                Text("RSSI", style = head, modifier = Modifier.width(46.dp), textAlign = TextAlign.End)
+                Text("SEEN", style = head, modifier = Modifier.width(40.dp), textAlign = TextAlign.End)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.OutlineSoft))
+            relays.forEachIndexed { i, v ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.OutlineSoft))
+                HeardRepeaterRow(
+                    v = v,
+                    isLastHop = v.key == lastHopKey,
+                    clock = clock,
+                    onClick = { onOpenNode(v.key) },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Tap a repeater to open its details, RF history and trace.", style = T.Caption.copy(fontSize = 11.sp, color = Pal.Dim))
+        }
+    }
+}
+
+@Composable
+private fun HeardRepeaterRow(v: NodeView, isLastHop: Boolean, clock: Long, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(7.dp)
+                .rotate(45f)
+                .background(typeColor(v.type), RoundedCornerShape(1.5.dp)),
+        )
+        Spacer(Modifier.width(9.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                v.name,
+                style = T.Body.copy(
+                    fontSize = 13.5.sp,
+                    fontWeight = if (isLastHop) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isLastHop) Pal.Accent else Pal.Text,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub = when {
+                isLastHop -> "LAST HOP"
+                v.type == AdvType.ROOM -> "ROOM SERVER"
+                else -> "#${v.shortId.uppercase()}"
+            }
+            Text(
+                sub,
+                style = T.Label.copy(fontSize = 8.5.sp, letterSpacing = 0.9.sp, color = if (isLastHop) Pal.Accent else Pal.Dim),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            Fmt.snrShort(v.stat.lastSnr),
+            style = T.MonoSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = snrColor(v.stat.lastSnr)),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(46.dp),
+        )
+        Text(
+            "${v.stat.lastRssi}",
+            style = T.MonoSmall.copy(fontSize = 12.sp, color = rssiColor(v.stat.lastRssi)),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(46.dp),
+        )
+        Text(
+            Fmt.ageShort(v.stat.lastSeen, clock),
+            style = T.MonoSmall.copy(fontSize = 11.5.sp, color = Pal.Muted),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(40.dp),
+        )
     }
 }
 
@@ -640,7 +734,7 @@ private fun DrivePanel(
                         fixAgeMs > 15_000 -> "STALE FIX"
                         else -> "GPS ${Fmt.relativeShort(clock - fixAgeMs, clock).let { if (it == "—") "now" else "$it ago" }}"
                     },
-                    style = T.MonoSmall.copy(fontSize = 10.5.sp, color = if (gpsEnabled && fixAgeMs != null && fixAgeMs <= 15_000) Pal.Good else Pal.Amber),
+                    style = T.MonoSmall.copy(fontSize = 10.5.sp, color = if (gpsEnabled && fixAgeMs != null && fixAgeMs <= 15_000) Pal.Good else Pal.Accent),
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -661,7 +755,7 @@ private fun DrivePanel(
             }
             if (!gpsEnabled) {
                 Spacer(Modifier.height(8.dp))
-                Text("GPS is off. Turn on location so packets and traces get geo-tagged.", style = T.Caption.copy(color = Pal.Amber))
+                Text("GPS is off. Turn on location so packets and traces get geo-tagged.", style = T.Caption.copy(color = Pal.Accent))
             }
         }
     } else {
@@ -683,10 +777,10 @@ private fun DrivePanel(
             } else if (!gpsEnabled) {
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Location is off on this phone.", style = T.Caption.copy(color = Pal.Amber), modifier = Modifier.weight(1f))
+                    Text("Location is off on this phone.", style = T.Caption.copy(color = Pal.Accent), modifier = Modifier.weight(1f))
                     Text(
                         "LOCATION SETTINGS",
-                        style = T.Label.copy(fontSize = 10.5.sp, color = Pal.Amber),
+                        style = T.Label.copy(fontSize = 10.5.sp, color = Pal.Accent),
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onOpenLocationSettings() }.padding(6.dp),
                     )
                 }

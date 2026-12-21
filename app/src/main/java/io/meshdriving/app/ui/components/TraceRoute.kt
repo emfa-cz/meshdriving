@@ -74,7 +74,7 @@ fun TraceRouteView(
     Column(modifier = modifier.fillMaxWidth()) {
         rows.forEachIndexed { idx, row ->
             val accent = when (row.kind) {
-                1 -> Pal.Amber
+                1 -> Pal.Accent
                 3 -> Pal.Good
                 else -> snrColor(row.snr)
             }
@@ -83,8 +83,8 @@ fun TraceRouteView(
                     .fillMaxWidth()
                     .padding(vertical = 2.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Pal.Amber.copy(alpha = 0.07f))
-                    .border(1.dp, Pal.Amber.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .background(Pal.Accent.copy(alpha = 0.07f))
+                    .border(1.dp, Pal.Accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
             } else {
                 Modifier.fillMaxWidth()
             }
@@ -110,7 +110,7 @@ fun TraceRouteView(
                     }
                 }
                 Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp, horizontal = 4.dp)) {
-                    Text(row.role, style = T.Label.copy(fontSize = 9.5.sp, letterSpacing = 1.3.sp, color = if (row.kind == 1) Pal.Amber else Pal.Dim))
+                    Text(row.role, style = T.Label.copy(fontSize = 9.5.sp, letterSpacing = 1.3.sp, color = if (row.kind == 1) Pal.Accent else Pal.Dim))
                     Spacer(Modifier.height(1.dp))
                     Text(
                         text = row.name,

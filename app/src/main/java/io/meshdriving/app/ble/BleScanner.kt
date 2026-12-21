@@ -14,7 +14,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import java.util.Locale
 
-/** Scans for BLE peripherals, highlighting devices that advertise the MeshCore UART service. */
+/** True when the advertised service UUID list contains the MeshCore companion UART service. */
+internal fun advertisesMeshCore(serviceUuids: List<String>): Boolean =
+    serviceUuids.any { it.equals(BleUuids.SERVICE, ignoreCase = true) }
+
+/** Scans for BLE peripherals and emits only devices advertising the MeshCore UART service. */
 class BleScanner(private val context: Context) {
 
     private val manager: BluetoothManager? = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -50,16 +54,16 @@ class BleScanner(private val context: Context) {
                 } catch (e: Exception) {
                     emptyList()
                 }
-                val hasMesh = uuids.any { it == BleUuids.SERVICE }
+                // Only MeshCore companions are relevant; ignore every other BLE advertiser.
+                if (!advertisesMeshCore(uuids)) return
                 val recName = try { record?.deviceName } catch (e: Exception) { null }
                 val devName = try { device.name } catch (e: SecurityException) { null }
                 val name = recName ?: devName ?: seen[address]?.name
                 val bonded = try { device.bondState == BluetoothDevice.BOND_BONDED } catch (e: SecurityException) { false }
-                seen[address] = ScannedDevice(address, name, result.rssi, hasMesh, bonded)
+                seen[address] = ScannedDevice(address, name, result.rssi, bonded)
                 trySend(
                     seen.values.sortedWith(
-                        compareByDescending<ScannedDevice> { it.hasMeshCoreService }
-                            .thenByDescending { !it.name.isNullOrBlank() }
+                        compareByDescending<ScannedDevice> { !it.name.isNullOrBlank() }
                             .thenByDescending { it.rssi }
                     )
                 )

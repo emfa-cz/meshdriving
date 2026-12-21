@@ -123,7 +123,7 @@ fun AppRoot(controller: AppController) {
                     snackbarData = data,
                     containerColor = Pal.Elevated,
                     contentColor = Pal.Text,
-                    actionColor = Pal.Amber,
+                    actionColor = Pal.Accent,
                     dismissActionContentColor = Pal.Muted,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -218,19 +218,19 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                             .width(18.dp)
                             .height(2.dp)
                             .clip(RoundedCornerShape(1.dp))
-                            .background(if (selected) Pal.Amber else Color.Transparent),
+                            .background(if (selected) Pal.Accent else Color.Transparent),
                     )
                     Spacer(Modifier.height(6.dp))
                     Icon(
                         imageVector = t.icon,
                         contentDescription = t.label,
-                        tint = if (selected) Pal.Amber else Pal.Muted,
+                        tint = if (selected) Pal.Accent else Pal.Muted,
                         modifier = Modifier.size(21.dp),
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = t.label.uppercase(),
-                        style = T.Label.copy(fontSize = 9.5.sp, letterSpacing = 1.0.sp, color = if (selected) Pal.Amber else Pal.Muted),
+                        style = T.Label.copy(fontSize = 9.5.sp, letterSpacing = 1.0.sp, color = if (selected) Pal.Accent else Pal.Muted),
                         maxLines = 1,
                     )
                 }

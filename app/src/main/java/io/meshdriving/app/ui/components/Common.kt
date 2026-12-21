@@ -53,19 +53,19 @@ import io.meshdriving.app.ui.theme.T
 fun snrColor(snr: Double?): Color = when {
     snr == null || snr.isNaN() -> Pal.Dim
     snr >= 5.0 -> Pal.Good
-    snr >= -5.0 -> Pal.Amber
+    snr >= -5.0 -> Pal.Accent
     else -> Pal.Poor
 }
 
 fun rssiColor(rssi: Int?): Color = when {
     rssi == null -> Pal.Dim
     rssi >= -90 -> Pal.Good
-    rssi >= -105 -> Pal.Amber
+    rssi >= -105 -> Pal.Accent
     else -> Pal.Poor
 }
 
 fun typeColor(type: Int): Color = when (type) {
-    AdvType.REPEATER -> Pal.Amber
+    AdvType.REPEATER -> Pal.Accent
     AdvType.ROOM -> Pal.Info
     AdvType.CHAT -> Pal.Good
     AdvType.SENSOR -> Pal.Violet
@@ -116,7 +116,7 @@ fun Pill(
         Text(
             text = text.uppercase(),
             style = T.Label.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
-            color = if (filled) Pal.OnAmber else color,
+            color = if (filled) Pal.OnAccent else color,
             maxLines = 1,
         )
     }
@@ -193,7 +193,7 @@ fun ActionButton(
             CircularProgressIndicator(
                 modifier = Modifier.size(15.dp),
                 strokeWidth = 2.dp,
-                color = if (primary) Pal.OnAmber else Pal.Amber,
+                color = if (primary) Pal.OnAccent else Pal.Accent,
             )
             Spacer(Modifier.width(8.dp))
         } else if (icon != null) {
@@ -212,8 +212,8 @@ fun ActionButton(
             shape = shape,
             contentPadding = pad,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Pal.Amber,
-                contentColor = Pal.OnAmber,
+                containerColor = Pal.Accent,
+                contentColor = Pal.OnAccent,
                 disabledContainerColor = Pal.Elevated,
                 disabledContentColor = Pal.Dim,
             ),
@@ -302,7 +302,7 @@ fun ConfirmDialog(
         text = { Text(text, style = T.Body.copy(color = Pal.Muted)) },
         confirmButton = {
             TextButton(onClick = { onConfirm(); onDismiss() }) {
-                Text(confirmLabel, color = if (destructive) Pal.Poor else Pal.Amber, fontWeight = FontWeight.SemiBold)
+                Text(confirmLabel, color = if (destructive) Pal.Poor else Pal.Accent, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {

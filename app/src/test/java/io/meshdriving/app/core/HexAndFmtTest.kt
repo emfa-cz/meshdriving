@@ -83,6 +83,14 @@ class HexAndFmtTest {
         assertEquals("3h", Fmt.relativeShort(t - 3 * 3_600_000, t))
         assertEquals("2d", Fmt.relativeShort(t - 2 * 86_400_000, t))
         assertEquals("—", Fmt.relativeShort(null, t))
+
+        assertEquals("now", Fmt.ageShort(t - 4_999, t))
+        assertEquals("12s", Fmt.ageShort(t - 12_000, t))
+        assertEquals("3m", Fmt.ageShort(t - 3 * 60_000, t))
+        assertEquals("2h", Fmt.ageShort(t - 2 * 3_600_000, t))
+        assertEquals("4d", Fmt.ageShort(t - 4 * 86_400_000, t))
+        assertEquals("now", Fmt.ageShort(t + 1_000, t))
+        assertEquals("never", Fmt.ageShort(null, t))
     }
 
     @Test

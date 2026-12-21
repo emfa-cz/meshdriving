@@ -71,7 +71,7 @@ fun TraceSheet(
                 .padding(bottom = 20.dp)
                 .navigationBarsPadding(),
         ) {
-            SectionLabel("ACTIVE TRACE", color = Pal.Amber)
+            SectionLabel("ACTIVE TRACE", color = Pal.Accent)
             Spacer(Modifier.height(4.dp))
             Text(contact.name, style = T.Title.copy(fontSize = 22.sp))
             Spacer(Modifier.height(2.dp))
@@ -111,11 +111,11 @@ fun TraceSheet(
                 isRunning -> {
                     Panel(color = Pal.Elevated) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Pal.Amber)
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Pal.Accent)
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Tracing route…", style = T.Heading)
-                                Text(running?.step ?: "", style = T.Caption, color = Pal.Amber)
+                                Text(running?.step ?: "", style = T.Caption, color = Pal.Accent)
                             }
                         }
                         Spacer(Modifier.height(14.dp))
@@ -154,7 +154,7 @@ fun TraceSheet(
                 else -> {
                     Panel(color = Pal.Elevated) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Pal.Amber)
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Pal.Accent)
                             Spacer(Modifier.width(14.dp))
                             Text("Preparing trace…", style = T.Heading)
                         }

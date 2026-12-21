@@ -112,7 +112,7 @@ fun LogScreen(controller: AppController) {
     ) {
         item(key = "header") {
             Column {
-                SectionLabel("MESHDRIVING · HISTORY", color = Pal.Amber)
+                SectionLabel("MESHDRIVING · HISTORY", color = Pal.Accent)
                 Spacer(Modifier.height(3.dp))
                 Text("Log", style = T.Title)
             }
@@ -133,7 +133,7 @@ fun LogScreen(controller: AppController) {
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) Pal.Amber else Color.Transparent)
+                            .background(if (selected) Pal.Accent else Color.Transparent)
                             .clickable { tab = i }
                             .padding(vertical = 9.dp),
                         contentAlignment = Alignment.Center,
@@ -143,7 +143,7 @@ fun LogScreen(controller: AppController) {
                             style = T.Body.copy(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (selected) Pal.OnAmber else Pal.Muted,
+                                color = if (selected) Pal.OnAccent else Pal.Muted,
                             ),
                         )
                     }
@@ -232,14 +232,14 @@ private fun LiveChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (selected) Pal.Amber else Pal.Surface)
-            .border(1.dp, if (selected) Pal.Amber else Pal.Outline, shape)
+            .background(if (selected) Pal.Accent else Pal.Surface)
+            .border(1.dp, if (selected) Pal.Accent else Pal.Outline, shape)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
         Text(
             label,
-            style = T.Body.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Pal.OnAmber else Pal.Muted),
+            style = T.Body.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Pal.OnAccent else Pal.Muted),
             maxLines = 1,
         )
     }
@@ -303,7 +303,7 @@ private fun payloadColor(type: Int): Color = when (type) {
     PayloadType.TXT_MSG, PayloadType.GRP_TXT -> Pal.Good
     PayloadType.TRACE -> Pal.Violet
     PayloadType.ACK -> Pal.Dim
-    else -> Pal.Amber
+    else -> Pal.Accent
 }
 
 @Composable
@@ -357,17 +357,17 @@ private fun TrendsSection(
         val rangeLabel = TREND_RANGES.first { it.first == rangeSec }.second
 
         if (selectedKey == null) {
-            // ---- All traffic: packet rate histogram + top carriers
+            // ---- All traffic: packet rate histogram + top last-hop repeaters
             val total = events.size
-            val carrierCount = remember(events) { events.map { it.nodeKey }.distinct().size }
+            val relayCount = remember(events) { events.map { it.nodeKey }.distinct().size }
             val avgSnr = if (events.isEmpty()) null else events.map { it.snr }.average()
             val maxSnr = if (events.isEmpty()) null else events.maxOf { it.snr }
             Panel(padding = 15.dp) {
-                SectionLabel("NETWORK ACTIVITY · LAST $rangeLabel", color = Pal.Amber)
+                SectionLabel("NETWORK ACTIVITY · LAST $rangeLabel", color = Pal.Accent)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricCell("PACKETS", total.toString(), Modifier.weight(1f), valueSize = 18.sp)
-                    MetricCell("CARRIERS", carrierCount.toString(), Modifier.weight(1f), valueSize = 18.sp)
+                    MetricCell("REPEATERS", relayCount.toString(), Modifier.weight(1f), valueSize = 18.sp)
                     MetricCell("AVG SNR", Fmt.snrShort(avgSnr), Modifier.weight(1f), valueColor = snrColor(avgSnr), sub = "dB", valueSize = 18.sp)
                     MetricCell("PEAK SNR", Fmt.snrShort(maxSnr), Modifier.weight(1f), valueColor = snrColor(maxSnr), sub = "dB", valueSize = 18.sp)
                 }
@@ -396,7 +396,7 @@ private fun TrendsSection(
                     val labels = remember(rangeSec) {
                         List(bucketCount) { i -> Fmt.clockShort(start + i * bucketMs) }
                     }
-                    BarChart(bars = bars, labels = labels, color = Pal.Amber, height = 150.dp)
+                    BarChart(bars = bars, labels = labels, color = Pal.Accent, height = 150.dp)
                     Spacer(Modifier.height(4.dp))
                     val bucketLabel = when {
                         bucketMs >= 3_600_000 -> "${bucketMs / 3_600_000} h"
@@ -410,22 +410,22 @@ private fun TrendsSection(
                 }
             }
             if (events.isNotEmpty()) {
-                val carriers = remember(events) {
+                val topRelays = remember(events) {
                     events.groupBy { it.nodeKey }.map { (key, list) ->
                         Triple(key, list.size, list.map { it.snr }.average())
                     }.sortedByDescending { it.second }.take(6)
                 }
                 Panel(padding = 15.dp) {
-                    SectionLabel("TOP CARRIERS IN RANGE", color = Pal.Muted)
+                    SectionLabel("TOP REPEATERS IN RANGE", color = Pal.Muted)
                     Spacer(Modifier.height(10.dp))
-                    carriers.forEachIndexed { i, (key, count, avg) ->
+                    topRelays.forEachIndexed { i, (key, count, avg) ->
                         if (i > 0) Spacer(Modifier.height(10.dp))
                         val name = viewsByKey[key]?.name ?: if (key.startsWith("h:")) "Unknown ${key.removePrefix("h:").uppercase()}" else key.take(8).uppercase()
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(name, style = T.Body.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(4.dp))
-                                ShareBar(count.toFloat() / events.size.coerceAtLeast(1), Pal.Amber, height = 4.dp)
+                                ShareBar(count.toFloat() / events.size.coerceAtLeast(1), Pal.Accent, height = 4.dp)
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(horizontalAlignment = Alignment.End) {
@@ -446,7 +446,7 @@ private fun TrendsSection(
             val v = viewsByKey[selectedKey]
             Panel(padding = 15.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel("SNR HISTORY · LAST $rangeLabel", color = Pal.Amber, modifier = Modifier.weight(1f))
+                    SectionLabel("SNR HISTORY · LAST $rangeLabel", color = Pal.Accent, modifier = Modifier.weight(1f))
                     Text("${events.size} samples", style = T.MonoSmall.copy(fontSize = 11.sp, color = Pal.Dim))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -465,7 +465,7 @@ private fun TrendsSection(
                     Spacer(Modifier.height(6.dp))
                     LineChart(
                         points = events.map { ChartPoint(it.ts, it.snr) },
-                        color = Pal.Amber,
+                        color = Pal.Accent,
                         height = 160.dp,
                         includeZero = true,
                         yFormatter = { Fmt.snrShort(it) },

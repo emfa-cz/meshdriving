@@ -46,6 +46,19 @@ object Fmt {
         }
     }
 
+    /** Compact age for table cells: "now", "12s", "3m", "2h", "4d". */
+    fun ageShort(ts: Long?, now: Long = System.currentTimeMillis()): String {
+        if (ts == null || ts <= 0) return "never"
+        val d = now - ts
+        if (d < 5_000) return "now"
+        return when {
+            d < 60_000 -> "${d / 1000}s"
+            d < 3_600_000 -> "${d / 60_000}m"
+            d < 86_400_000 -> "${d / 3_600_000}h"
+            else -> "${d / 86_400_000}d"
+        }
+    }
+
     fun duration(ms: Long): String {
         val s = (ms / 1000).coerceAtLeast(0)
         val h = s / 3600

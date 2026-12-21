@@ -723,6 +723,41 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, 
         }
     }
 
+    /**
+     * Directory nodes of the given [types] whose coordinates fall inside the map viewport,
+     * newest advert first, capped at [limit]. Used for the companion layer on the map.
+     */
+    fun cloudNodesInBounds(
+        types: List<Int>, south: Double, west: Double, north: Double, east: Double, limit: Int,
+    ): List<CloudNode> {
+        if (types.isEmpty()) return emptyList()
+        val placeholders = types.joinToString(",") { "?" }
+        val args = ArrayList<String>(types.size + 6)
+        types.forEach { args.add(it.toString()) }
+        args.add(south.toString())
+        args.add(north.toString())
+        val lonClause = if (west <= east) {
+            args.add(west.toString())
+            args.add(east.toString())
+            "lon BETWEEN ? AND ?"
+        } else {
+            // Viewport crosses the antimeridian.
+            args.add(west.toString())
+            args.add(east.toString())
+            "(lon >= ? OR lon <= ?)"
+        }
+        args.add(limit.toString())
+        val out = ArrayList<CloudNode>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM cloud_nodes WHERE type IN ($placeholders) AND lat BETWEEN ? AND ? AND $lonClause " +
+                "AND lat IS NOT NULL AND lon IS NOT NULL ORDER BY last_advert DESC LIMIT ?",
+            args.toTypedArray(),
+        ).use { c ->
+            while (c.moveToNext()) out.add(cursorToCloud(c))
+        }
+        return out
+    }
+
     fun getMeta(key: String): String? {
         readableDatabase.rawQuery("SELECT v FROM meta WHERE k = ?", arrayOf(key)).use { c ->
             return if (c.moveToFirst()) c.getString(0) else null

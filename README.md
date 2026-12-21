@@ -1,6 +1,7 @@
 # MeshDriving
 
 [![Android CI](https://github.com/emfa-cz/meshdriving/actions/workflows/android.yml/badge.svg)](https://github.com/emfa-cz/meshdriving/actions/workflows/android.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Android field companion for **MeshCore** BLE radios, focused on driving and RF observation.
 
@@ -170,3 +171,7 @@ unknown path hashes to named repeaters. This is opt-in and only touches the netw
 Build and test with `./gradlew testDebugUnitTest lintDebug assembleDebug` before opening a pull
 request. Follow the existing Kotlin style (4-space indent, official Kotlin code style; see
 `.editorconfig`).
+
+## License
+
+Released under the [MIT License](LICENSE).

@@ -11,7 +11,7 @@ class Settings(context: Context) {
     val lastDeviceName = MutableStateFlow(prefs.getString(KEY_DEVICE_NAME, null))
 
     val visibleWindowMin = MutableStateFlow(prefs.getInt(KEY_VISIBLE_WINDOW, 5))
-    val refreshIntervalSec = MutableStateFlow(prefs.getInt(KEY_REFRESH_INTERVAL, 0))
+    val refreshIntervalSec = MutableStateFlow(prefs.getInt(KEY_REFRESH_INTERVAL, 30))
     val uplinkWindowSec = MutableStateFlow(prefs.getInt(KEY_UPLINK_WINDOW, 120))
     val autoTraceSec = MutableStateFlow(prefs.getInt(KEY_AUTO_TRACE, 0))
     val autoRecord = MutableStateFlow(prefs.getBoolean(KEY_AUTO_RECORD, false))

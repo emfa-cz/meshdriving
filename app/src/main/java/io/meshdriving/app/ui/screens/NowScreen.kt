@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +59,9 @@ import io.meshdriving.app.core.Fmt
 import io.meshdriving.app.data.Contact
 import io.meshdriving.app.data.DriveState
 import io.meshdriving.app.data.NodeView
+import io.meshdriving.app.data.RelaySort
 import io.meshdriving.app.data.heardRelays
+import io.meshdriving.app.data.sortRelays
 import io.meshdriving.app.domain.UplinkEvaluation
 import io.meshdriving.app.protocol.AdvType
 import io.meshdriving.app.protocol.PayloadType
@@ -276,7 +279,7 @@ fun NowScreen(
             item(key = "repeaters") {
                 HeardRepeatersPanel(
                     relays = heardRelayViews,
-                    lastHopKey = uplink.current?.key,
+                    lastHopKey = currentNode?.key ?: uplink.current?.key,
                     windowText = relayWindowText,
                     clock = clock,
                     onOpenNode = onOpenNode,
@@ -608,7 +611,19 @@ private fun HeardRepeatersPanel(
     clock: Long,
     onOpenNode: (String) -> Unit,
 ) {
-    val head = T.Label.copy(fontSize = 9.sp, letterSpacing = 1.0.sp, color = Pal.Dim)
+    var sortColumn by rememberSaveable { mutableStateOf(RelaySort.SEEN) }
+    var sortAscending by rememberSaveable { mutableStateOf(false) }
+    val sortedRelays = remember(relays, sortColumn, sortAscending) {
+        sortRelays(relays, sortColumn, sortAscending)
+    }
+    val onSort: (RelaySort) -> Unit = { column ->
+        if (sortColumn == column) {
+            sortAscending = !sortAscending
+        } else {
+            sortColumn = column
+            sortAscending = column.defaultAscending
+        }
+    }
     Panel(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("REPEATERS HEARD", color = Pal.Accent, modifier = Modifier.weight(1f))
@@ -624,15 +639,15 @@ private fun HeardRepeatersPanel(
                 style = T.Caption.copy(fontSize = 12.sp),
             )
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
                 Spacer(Modifier.width(16.dp))
-                Text("NAME", style = head, modifier = Modifier.weight(1f))
-                Text("SNR", style = head, modifier = Modifier.width(46.dp), textAlign = TextAlign.End)
-                Text("RSSI", style = head, modifier = Modifier.width(46.dp), textAlign = TextAlign.End)
-                Text("SEEN", style = head, modifier = Modifier.width(40.dp), textAlign = TextAlign.End)
+                SortHeader("NAME", RelaySort.NAME, sortColumn, sortAscending, Modifier.weight(1f)) { onSort(RelaySort.NAME) }
+                SortHeader("SNR", RelaySort.SNR, sortColumn, sortAscending, Modifier.width(46.dp), alignEnd = true) { onSort(RelaySort.SNR) }
+                SortHeader("RSSI", RelaySort.RSSI, sortColumn, sortAscending, Modifier.width(46.dp), alignEnd = true) { onSort(RelaySort.RSSI) }
+                SortHeader("SEEN", RelaySort.SEEN, sortColumn, sortAscending, Modifier.width(40.dp), alignEnd = true) { onSort(RelaySort.SEEN) }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.OutlineSoft))
-            relays.forEachIndexed { i, v ->
+            sortedRelays.forEachIndexed { i, v ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.OutlineSoft))
                 HeardRepeaterRow(
                     v = v,
@@ -642,7 +657,42 @@ private fun HeardRepeatersPanel(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Text("Tap a repeater to open its details, RF history and trace.", style = T.Caption.copy(fontSize = 11.sp, color = Pal.Dim))
+            Text("Tap a column header to sort. Tap a repeater for details, RF history and trace.", style = T.Caption.copy(fontSize = 11.sp, color = Pal.Dim))
+        }
+    }
+}
+
+@Composable
+private fun SortHeader(
+    label: String,
+    column: RelaySort,
+    activeColumn: RelaySort,
+    ascending: Boolean,
+    modifier: Modifier = Modifier,
+    alignEnd: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val active = column == activeColumn
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
+    ) {
+        Text(
+            label,
+            style = T.Label.copy(fontSize = 9.sp, letterSpacing = 0.7.sp, color = if (active) Pal.Accent else Pal.Dim),
+            maxLines = 1,
+        )
+        if (active) {
+            Spacer(Modifier.width(2.dp))
+            Text(
+                if (ascending) "↑" else "↓",
+                style = T.Label.copy(fontSize = 9.sp, color = Pal.Accent),
+                maxLines = 1,
+            )
         }
     }
 }

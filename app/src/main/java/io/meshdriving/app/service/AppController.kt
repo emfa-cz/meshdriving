@@ -13,6 +13,7 @@ import io.meshdriving.app.data.Db
 import io.meshdriving.app.data.NodeView
 import io.meshdriving.app.data.Repository
 import io.meshdriving.app.data.Settings
+import io.meshdriving.app.data.resolveUplinkNode
 import io.meshdriving.app.domain.CarrierObservation
 import io.meshdriving.app.domain.UplinkEngine
 import io.meshdriving.app.domain.UplinkEvaluation
@@ -30,6 +31,7 @@ import io.meshdriving.app.protocol.TracePath
 import io.meshdriving.app.protocol.TracePayload
 import io.meshdriving.app.protocol.PathDiscoveryPayload
 import io.meshdriving.app.data.TraceRecord
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -110,10 +112,8 @@ class AppController(private val app: Application) {
         }.stateIn(scope, SharingStarted.Eagerly, UplinkEvaluation(null, emptyList(), 0, null, 120_000))
 
     val currentUplinkNode: StateFlow<NodeView?> =
-        combine(uplink, repo.nodeViews) { u, views ->
-            val key = u.current?.key ?: return@combine null
-            views.firstOrNull { it.key == key }
-        }.stateIn(scope, SharingStarted.Eagerly, null)
+        combine(uplink, repo.nodeViews) { u, views -> resolveUplinkNode(u.current?.key, views) }
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     // ---- Tools -----------------------------------------------------------
     val traceRunning = MutableStateFlow<TraceRun?>(null)
@@ -155,13 +155,25 @@ class AppController(private val app: Application) {
             repo.init()
             ensureLocation()
         }
-        scope.launch {
+        // Tick on Default so UI age labels stay fresh even if the main thread is busy.
+        scope.launch(Dispatchers.Default) {
             while (isActive) {
                 clock.value = System.currentTimeMillis()
                 delay(1_000)
             }
         }
-        scope.launch { gatt.frames.collect { frame -> processFrame(frame) } }
+        scope.launch {
+            gatt.frames.collect { frame ->
+                try {
+                    processFrame(frame)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // One bad frame or storage hiccup must not kill live RX processing.
+                    lastError.value = "Frame processing error: ${e.message ?: "unknown"}"
+                }
+            }
+        }
         scope.launch {
             gatt.state.collect { st ->
                 when (st) {
@@ -380,7 +392,7 @@ class AppController(private val app: Application) {
             pendingContacts = null
             return false
         }
-        val done = withTimeoutOrNull(20_000) { deferred.await() } ?: false
+        val done = withTimeoutOrNull(45_000) { deferred.await() } ?: false
         if (pendingContacts === deferred) pendingContacts = null
         return done
     }

@@ -162,3 +162,86 @@ fun NodeView.distanceLabel(): String = Fmt.coord(lat, lon)
 fun heardRelays(views: List<NodeView>, now: Long, windowMs: Long): List<NodeView> =
     views.filter { it.isRelay && now - it.stat.lastSeen <= windowMs }
         .sortedWith(compareByDescending<NodeView> { it.stat.lastSeen }.thenBy { it.name.lowercase() })
+
+/** Sortable columns of the "Repeaters heard" table on the Now screen. */
+enum class RelaySort(val label: String, val defaultAscending: Boolean) {
+    NAME("NAME", true),
+    SNR("SNR", false),
+    RSSI("RSSI", false),
+    SEEN("SEEN", false),
+}
+
+/**
+ * Sorts relay rows by [column]. Ties always fall back to name A–Z and node key,
+ * so rows do not jump around between one-second clock ticks.
+ */
+fun sortRelays(relays: List<NodeView>, column: RelaySort, ascending: Boolean): List<NodeView> {
+    val primary: Comparator<NodeView> = when (column) {
+        RelaySort.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        RelaySort.SNR -> compareBy { it.stat.lastSnr }
+        RelaySort.RSSI -> compareBy { it.stat.lastRssi }
+        RelaySort.SEEN -> compareBy { it.stat.lastSeen }
+    }
+    val ordered = if (ascending) primary else primary.reversed()
+    return relays.sortedWith(ordered.thenBy { it.name.lowercase() }.thenBy { it.key })
+}
+
+/** Finds the relay contact whose public key starts with [hashHex], preferring unique relays. */
+fun resolveContactByHash(contacts: Collection<Contact>, hashHex: String): Contact? {
+    val h = hashHex.lowercase(java.util.Locale.US)
+    if (h.isEmpty()) return null
+    val matches = contacts.filter { it.pubkey.startsWith(h) }
+    if (matches.isEmpty()) return null
+    val relays = matches.filter { it.isRelay }
+    val pool = relays.ifEmpty { matches }
+    if (pool.size == 1) return pool[0]
+    val repeaters = pool.filter { it.type == AdvType.REPEATER }
+    if (repeaters.size == 1) return repeaters[0]
+    return null
+}
+
+/**
+ * Rewrites in-memory RX events that still carry an unresolved "h:<hash>" key once
+ * a matching contact is known. Without this, a contact sync would split one
+ * repeater into an old unknown candidate and a new resolved candidate.
+ */
+fun remapUnresolvedEventKeys(events: List<RxEvent>, contacts: Collection<Contact>): List<RxEvent> {
+    if (events.isEmpty() || contacts.isEmpty()) return events
+    var changed = false
+    val out = ArrayList<RxEvent>(events.size)
+    for (e in events) {
+        if (e.nodeKey.startsWith("h:")) {
+            val contact = resolveContactByHash(contacts, e.hashHex)
+            if (contact != null) {
+                out.add(e.copy(nodeKey = contact.pubkey))
+                changed = true
+                continue
+            }
+        }
+        out.add(e)
+    }
+    return if (changed) out else events
+}
+
+/**
+ * Finds the display row for an uplink candidate. Candidates observed before a
+ * contact sync may still carry an unresolved "h:<hash>" key; match those to the
+ * resolved relay whose public key starts with that hash.
+ */
+fun resolveUplinkNode(candidateKey: String?, views: List<NodeView>): NodeView? {
+    if (candidateKey.isNullOrEmpty()) return null
+    views.firstOrNull { it.key == candidateKey }?.let { return it }
+    if (!candidateKey.startsWith("h:")) return null
+    val hash = candidateKey.removePrefix("h:").lowercase(java.util.Locale.US)
+    if (hash.isEmpty()) return null
+    val matches = views.filter { it.pubkey?.startsWith(hash, ignoreCase = true) == true }
+    if (matches.isEmpty()) return null
+    val relays = matches.filter { it.isRelay }
+    val pool = relays.ifEmpty { matches }
+    if (pool.size == 1) return pool[0]
+    val exact = pool.filter { it.stat.hashHex.equals(hash, ignoreCase = true) }
+    if (exact.size == 1) return exact[0]
+    val repeaters = pool.filter { it.type == AdvType.REPEATER }
+    if (repeaters.size == 1) return repeaters[0]
+    return null
+}

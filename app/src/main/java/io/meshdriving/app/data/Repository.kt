@@ -106,6 +106,15 @@ class Repository(
         val list = db.allContacts()
         _contacts.value = list
         _contactsByPubkey.value = list.associateBy { it.pubkey }
+        remapRecentEventKeys()
+    }
+
+    /** Keeps the in-memory rolling window aligned with nodes migrated to resolved contact keys. */
+    private fun remapRecentEventKeys() {
+        val current = _recentEvents.value
+        if (current.isEmpty()) return
+        val mapped = remapUnresolvedEventKeys(current, _contactsByPubkey.value.values)
+        if (mapped !== current) _recentEvents.value = mapped
     }
 
     private fun reloadNodes() {
@@ -141,22 +150,13 @@ class Repository(
         if (p.pubkey.length != 64) return
         db.upsertAdvertContact(p)
         reloadContacts()
+        // An advert can migrate an unresolved "h:<hash>" node onto this pubkey.
+        reloadNodes()
     }
 
     /** Unique relay contact whose public key starts with [hashHex], or null. */
-    fun resolveContact(hashHex: String): Contact? {
-        val h = hashHex.lowercase(Locale.US)
-        if (h.isEmpty()) return null
-        val all = _contactsByPubkey.value.values
-        val matches = all.filter { it.pubkey.startsWith(h) }
-        if (matches.isEmpty()) return null
-        val relays = matches.filter { it.type == AdvType.REPEATER || it.type == AdvType.ROOM }
-        val pool = relays.ifEmpty { matches }
-        if (pool.size == 1) return pool[0]
-        val repeaters = pool.filter { it.type == AdvType.REPEATER }
-        if (repeaters.size == 1) return repeaters[0]
-        return null
-    }
+    fun resolveContact(hashHex: String): Contact? =
+        resolveContactByHash(_contactsByPubkey.value.values, hashHex)
 
     private fun resolveOrLearn(hashHex: String): Contact? {
         val existing = resolveContact(hashHex)

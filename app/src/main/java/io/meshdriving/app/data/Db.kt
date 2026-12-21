@@ -71,10 +71,23 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, 
         db.execSQL("CREATE INDEX idx_cloud_p2 ON cloud_nodes(p2)")
         db.execSQL("CREATE INDEX idx_cloud_p3 ON cloud_nodes(p3)")
         db.execSQL("CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+        createHandoversTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1: no migrations yet.
+        if (oldVersion < 2) createHandoversTable(db)
+    }
+
+    private fun createHandoversTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS handovers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL,
+                from_key TEXT NOT NULL, from_name TEXT, from_snr REAL, from_share REAL,
+                to_key TEXT NOT NULL, to_name TEXT, to_snr REAL, to_share REAL,
+                lat REAL, lon REAL, speed REAL
+            )"""
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_handovers_ts ON handovers(ts)")
     }
 
     // ---------------------------------------------------------------------
@@ -637,6 +650,69 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, 
     }
 
     // ---------------------------------------------------------------------
+    // Roaming / handovers
+    // ---------------------------------------------------------------------
+
+    fun insertHandover(r: HandoverRecord): Long {
+        val cv = ContentValues().apply {
+            put("ts", r.ts)
+            put("from_key", r.fromKey)
+            if (r.fromName != null) put("from_name", r.fromName) else putNull("from_name")
+            if (r.fromSnr != null) put("from_snr", r.fromSnr) else putNull("from_snr")
+            if (r.fromShare != null) put("from_share", r.fromShare) else putNull("from_share")
+            put("to_key", r.toKey)
+            if (r.toName != null) put("to_name", r.toName) else putNull("to_name")
+            if (r.toSnr != null) put("to_snr", r.toSnr) else putNull("to_snr")
+            if (r.toShare != null) put("to_share", r.toShare) else putNull("to_share")
+            if (r.lat != null && r.lon != null) {
+                put("lat", r.lat); put("lon", r.lon)
+            } else {
+                putNull("lat"); putNull("lon")
+            }
+            if (r.speedMps != null) put("speed", r.speedMps) else putNull("speed")
+        }
+        return writableDatabase.insert("handovers", null, cv)
+    }
+
+    private fun cursorToHandover(c: Cursor): HandoverRecord {
+        val fromNameIdx = c.getColumnIndexOrThrow("from_name")
+        val fromSnrIdx = c.getColumnIndexOrThrow("from_snr")
+        val fromShareIdx = c.getColumnIndexOrThrow("from_share")
+        val toNameIdx = c.getColumnIndexOrThrow("to_name")
+        val toSnrIdx = c.getColumnIndexOrThrow("to_snr")
+        val toShareIdx = c.getColumnIndexOrThrow("to_share")
+        val latIdx = c.getColumnIndexOrThrow("lat")
+        val lonIdx = c.getColumnIndexOrThrow("lon")
+        val spdIdx = c.getColumnIndexOrThrow("speed")
+        return HandoverRecord(
+            id = c.getLong(c.getColumnIndexOrThrow("id")),
+            ts = c.getLong(c.getColumnIndexOrThrow("ts")),
+            fromKey = c.getString(c.getColumnIndexOrThrow("from_key")),
+            fromName = if (c.isNull(fromNameIdx)) null else c.getString(fromNameIdx),
+            fromSnr = if (c.isNull(fromSnrIdx)) null else c.getDouble(fromSnrIdx),
+            fromShare = if (c.isNull(fromShareIdx)) null else c.getDouble(fromShareIdx),
+            toKey = c.getString(c.getColumnIndexOrThrow("to_key")),
+            toName = if (c.isNull(toNameIdx)) null else c.getString(toNameIdx),
+            toSnr = if (c.isNull(toSnrIdx)) null else c.getDouble(toSnrIdx),
+            toShare = if (c.isNull(toShareIdx)) null else c.getDouble(toShareIdx),
+            lat = if (c.isNull(latIdx)) null else c.getDouble(latIdx),
+            lon = if (c.isNull(lonIdx)) null else c.getDouble(lonIdx),
+            speedMps = if (c.isNull(spdIdx)) null else c.getFloat(spdIdx),
+        )
+    }
+
+    fun allHandovers(limit: Int = 300): List<HandoverRecord> {
+        val out = ArrayList<HandoverRecord>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM handovers ORDER BY ts DESC, id DESC LIMIT ?",
+            arrayOf(limit.toString()),
+        ).use { c -> while (c.moveToNext()) out.add(cursorToHandover(c)) }
+        return out
+    }
+
+    fun clearHandovers() = writableDatabase.delete("handovers", null, null)
+
+    // ---------------------------------------------------------------------
     // Cloud directory
     // ---------------------------------------------------------------------
 
@@ -773,7 +849,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, 
         val db = writableDatabase
         db.beginTransaction()
         try {
-            for (t in listOf("contacts", "nodes", "rx_events", "traces", "drives", "cloud_nodes", "meta")) {
+            for (t in listOf("contacts", "nodes", "rx_events", "traces", "drives", "handovers", "cloud_nodes", "meta")) {
                 db.delete(t, null, null)
             }
             db.setTransactionSuccessful()
@@ -784,7 +860,7 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, 
 
     companion object {
         const val NAME = "meshdriving.db"
-        const val VERSION = 1
+        const val VERSION = 2
         val RELAY_TYPES = setOf(AdvType.REPEATER, AdvType.ROOM)
     }
 }

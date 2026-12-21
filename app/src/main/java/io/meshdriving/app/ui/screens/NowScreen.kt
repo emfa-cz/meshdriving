@@ -58,10 +58,13 @@ import io.meshdriving.app.ble.BlePermissions
 import io.meshdriving.app.core.Fmt
 import io.meshdriving.app.data.Contact
 import io.meshdriving.app.data.DriveState
+import io.meshdriving.app.data.HandoverRecord
 import io.meshdriving.app.data.NodeView
 import io.meshdriving.app.data.RelaySort
 import io.meshdriving.app.data.heardRelays
 import io.meshdriving.app.data.sortRelays
+import io.meshdriving.app.domain.ChannelLoad
+import io.meshdriving.app.domain.LinkHealth
 import io.meshdriving.app.domain.UplinkEvaluation
 import io.meshdriving.app.protocol.AdvType
 import io.meshdriving.app.protocol.PayloadType
@@ -82,6 +85,7 @@ import io.meshdriving.app.ui.components.typeColor
 import io.meshdriving.app.ui.theme.Pal
 import io.meshdriving.app.ui.theme.T
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun NowScreen(
@@ -103,10 +107,13 @@ fun NowScreen(
     val sessionPackets by controller.sessionPackets.collectAsStateWithLifecycle()
     val uplink by controller.uplink.collectAsStateWithLifecycle()
     val currentNode by controller.currentUplinkNode.collectAsStateWithLifecycle()
+    val linkHealth by controller.linkHealth.collectAsStateWithLifecycle()
+    val channelLoad by controller.channelLoad.collectAsStateWithLifecycle()
     val clock by controller.clock.collectAsStateWithLifecycle()
     val nodeViews by controller.repo.nodeViews.collectAsStateWithLifecycle()
     val recentEvents by controller.repo.recentEvents.collectAsStateWithLifecycle()
     val contacts by controller.repo.contacts.collectAsStateWithLifecycle()
+    val handovers by controller.repo.handovers.collectAsStateWithLifecycle()
     val activeDrive by controller.repo.activeDrive.collectAsStateWithLifecycle()
     val lastSyncAt by controller.lastSyncAt.collectAsStateWithLifecycle()
     val lastRefreshAt by controller.lastRefreshAt.collectAsStateWithLifecycle()
@@ -272,6 +279,16 @@ fun NowScreen(
                             }
                         }
                     },
+                )
+            }
+
+            // Composite link health + LoRa channel airtime monitor
+            item(key = "health") {
+                LinkHealthPanel(
+                    health = linkHealth,
+                    channelLoad = channelLoad,
+                    lastHandover = handovers.firstOrNull(),
+                    clock = clock,
                 )
             }
 
@@ -599,6 +616,110 @@ private fun LastHopHero(
         } else if (autoTraceSec > 0) {
             Spacer(Modifier.height(8.dp))
             Text("Auto-trace of the likely last-hop repeater runs every ${autoTraceSec}s.", style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim))
+        }
+    }
+}
+
+private fun healthColor(score: Int): Color = when {
+    score >= 80 -> Pal.Good
+    score >= 55 -> Pal.Accent
+    score >= 30 -> Pal.Info
+    else -> Pal.Poor
+}
+
+private fun loadColor(label: String): Color = when (label) {
+    "Quiet" -> Pal.Dim
+    "Normal" -> Pal.Good
+    "Busy" -> Pal.Accent
+    else -> Pal.Poor
+}
+
+@Composable
+private fun LinkHealthPanel(
+    health: LinkHealth,
+    channelLoad: ChannelLoad?,
+    lastHandover: HandoverRecord?,
+    clock: Long,
+) {
+    val hc = healthColor(health.score)
+    Panel(padding = 15.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("LINK HEALTH", color = Pal.Accent, modifier = Modifier.weight(1f))
+            Pill(if (health.hasData) health.label else "NO DATA", if (health.hasData) hc else Pal.Dim)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                if (health.hasData) health.score.toString() else "—",
+                style = T.Title.copy(fontSize = 34.sp, lineHeight = 36.sp),
+                color = if (health.hasData) hc else Pal.Dim,
+            )
+            Text(
+                if (health.hasData) " / 100" else "",
+                style = T.MonoSmall.copy(fontSize = 13.sp, color = Pal.Dim),
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            if (health.hasData) {
+                Column(horizontalAlignment = Alignment.End) {
+                    health.avgSnr?.let {
+                        Text("avg SNR ${Fmt.snr(it)}", style = T.MonoSmall.copy(fontSize = 11.5.sp, color = snrColor(it)))
+                    }
+                    val margin = health.marginDb
+                    Text(
+                        if (margin == null) "sole leader" else "lead ${Fmt.snr(margin)}",
+                        style = T.MonoSmall.copy(fontSize = 10.5.sp, color = Pal.Dim),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        ShareBar(if (health.hasData) health.fraction else 0f, hc, height = 8.dp)
+        if (health.hasData) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Signal ${health.signalPts}/40 · Confidence ${health.confidencePts}/20 · Fresh ${health.freshnessPts}/20 · Margin ${health.marginPts}/20",
+                style = T.MonoSmall.copy(fontSize = 10.5.sp, color = Pal.Dim),
+            )
+        } else {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Appears once flooded traffic is heard. Combines signal strength, uplink confidence, freshness and SNR lead over other repeaters.",
+                style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim),
+            )
+        }
+
+        if (channelLoad != null) {
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.OutlineSoft))
+            Spacer(Modifier.height(10.dp))
+            val lc = loadColor(channelLoad.label)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("CHANNEL AIRTIME · ${channelLoad.windowSec}s", color = Pal.Muted, modifier = Modifier.weight(1f))
+                Text(
+                    String.format(java.util.Locale.US, "%.1f%% · %s", channelLoad.utilizationPct, channelLoad.label),
+                    style = T.MonoSmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = lc),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            ShareBar((channelLoad.utilizationPct / 100.0).toFloat(), lc, height = 6.dp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "${channelLoad.packets} received packet${if (channelLoad.packets == 1) "" else "s"} · ${channelLoad.airtimeMs.roundToInt()} ms estimated on air · LoRa time-on-air from SF/BW/CR",
+                style = T.Caption.copy(fontSize = 11.sp, color = Pal.Dim),
+            )
+        }
+
+        if (lastHandover != null) {
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.OutlineSoft))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Last roam: ${lastHandover.fromName ?: "Unknown"} → ${lastHandover.toName ?: "Unknown"} · ${Fmt.relative(lastHandover.ts, clock)}",
+                style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Muted),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

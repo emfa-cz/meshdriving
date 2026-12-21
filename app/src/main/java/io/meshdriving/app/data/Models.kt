@@ -85,6 +85,23 @@ data class TraceRecord(
     val returnSnrs: List<Double> get() = snrs.drop(targetIndex + 1)
 }
 
+/** One confirmed change of the likely last-hop repeater. */
+data class HandoverRecord(
+    val id: Long,
+    val ts: Long,
+    val fromKey: String,
+    val fromName: String?,
+    val fromSnr: Double?,
+    val fromShare: Double?,
+    val toKey: String,
+    val toName: String?,
+    val toSnr: Double?,
+    val toShare: Double?,
+    val lat: Double?,
+    val lon: Double?,
+    val speedMps: Float?,
+)
+
 data class DriveSession(
     val id: Long,
     val startedAt: Long,

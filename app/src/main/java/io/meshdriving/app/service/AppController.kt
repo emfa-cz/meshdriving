@@ -10,11 +10,17 @@ import io.meshdriving.app.core.Fmt
 import io.meshdriving.app.core.Hex
 import io.meshdriving.app.data.Contact
 import io.meshdriving.app.data.Db
+import io.meshdriving.app.data.HandoverRecord
 import io.meshdriving.app.data.NodeView
 import io.meshdriving.app.data.Repository
 import io.meshdriving.app.data.Settings
 import io.meshdriving.app.data.resolveUplinkNode
 import io.meshdriving.app.domain.CarrierObservation
+import io.meshdriving.app.domain.ChannelLoad
+import io.meshdriving.app.domain.ChannelLoadEngine
+import io.meshdriving.app.domain.HandoverDetector
+import io.meshdriving.app.domain.LinkHealth
+import io.meshdriving.app.domain.LinkHealthEngine
 import io.meshdriving.app.domain.UplinkEngine
 import io.meshdriving.app.domain.UplinkEvaluation
 import io.meshdriving.app.protocol.BatteryPayload
@@ -115,6 +121,18 @@ class AppController(private val app: Application) {
         combine(uplink, repo.nodeViews) { u, views -> resolveUplinkNode(u.current?.key, views) }
             .stateIn(scope, SharingStarted.Eagerly, null)
 
+    val linkHealth: StateFlow<LinkHealth> =
+        combine(uplink, clock) { u, now -> LinkHealthEngine.evaluate(u, now) }
+            .stateIn(scope, SharingStarted.Eagerly, LinkHealthEngine.evaluate(UplinkEvaluation(null, emptyList(), 0, null, 120_000), 0L))
+
+    val channelLoad: StateFlow<ChannelLoad?> =
+        combine(repo.recentEvents, selfInfo, clock) { events, si, now ->
+            if (si == null) null
+            else ChannelLoadEngine.evaluate(events, now, 60, si.spreadFactor, si.radioBandwidthHz, si.codingRate)
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    private val handoverDetector = HandoverDetector(minStableMs = 5_000L)
+
     // ---- Tools -----------------------------------------------------------
     val traceRunning = MutableStateFlow<TraceRun?>(null)
     val discoveryRunning = MutableStateFlow<TraceRun?>(null)
@@ -201,6 +219,10 @@ class AppController(private val app: Application) {
         }
         scope.launch { settings.autoTraceSec.collect { restartAutoTraceLoop() } }
         scope.launch { settings.refreshIntervalSec.collect { restartRefreshLoop() } }
+        scope.launch {
+            combine(uplink, repo.nodeViews, clock) { u, views, now -> Triple(u, views, now) }
+                .collect { (u, views, now) -> trackHandover(u, views, now) }
+        }
         batteryJob = scope.launch {
             while (isActive) {
                 delay(60_000)
@@ -411,6 +433,52 @@ class AppController(private val app: Application) {
             postMessage("Contact refresh timed out", true)
         }
         return ok
+    }
+
+    // ---------------------------------------------------------------------
+    // Roaming / handover tracking
+    // ---------------------------------------------------------------------
+
+    private suspend fun trackHandover(uplinkEval: UplinkEvaluation, views: List<NodeView>, now: Long) {
+        val top = uplinkEval.current
+        val toNode = resolveUplinkNode(top?.key, views)
+        val toKey = toNode?.key ?: top?.key
+        // If an unresolved hash became a known contact, keep the same identity without logging a roam.
+        val active = handoverDetector.currentKey()
+        if (active != null && active != toKey) {
+            val resolvedActive = resolveUplinkNode(active, views)?.key
+            if (resolvedActive != null && resolvedActive == toKey) {
+                handoverDetector.rebind(active, toKey)
+            }
+        }
+        val event = handoverDetector.observe(toKey, top?.lastSnr, top?.share, now) ?: return
+        val fromNode = resolveUplinkNode(event.fromKey, views)
+        val fromName = fromNode?.name ?: nameForHandover(event.fromKey, views)
+        val toName = toNode?.name ?: nameForHandover(event.toKey, views)
+        val fix = location.fix.value
+        repo.addHandover(
+            HandoverRecord(
+                id = 0,
+                ts = now,
+                fromKey = event.fromKey,
+                fromName = fromName,
+                fromSnr = event.fromSnr,
+                fromShare = event.fromShare,
+                toKey = event.toKey,
+                toName = toName,
+                toSnr = event.toSnr,
+                toShare = event.toShare,
+                lat = fix?.lat,
+                lon = fix?.lon,
+                speedMps = fix?.speedMps,
+            )
+        )
+    }
+
+    private fun nameForHandover(key: String, views: List<NodeView>): String {
+        views.firstOrNull { it.key == key }?.let { return it.name }
+        val prefix = key.removePrefix("h:").uppercase(Locale.US)
+        return "Unknown #${prefix.take(8)}"
     }
 
     // ---------------------------------------------------------------------

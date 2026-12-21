@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.meshdriving.app.core.Fmt
+import io.meshdriving.app.data.HandoverRecord
 import io.meshdriving.app.data.NodeView
 import io.meshdriving.app.data.RxEvent
 import io.meshdriving.app.protocol.AdvType
@@ -81,6 +83,7 @@ private val TREND_RANGES = listOf(
 fun LogScreen(controller: AppController) {
     val recentEvents by controller.repo.recentEvents.collectAsStateWithLifecycle()
     val traces by controller.repo.traces.collectAsStateWithLifecycle()
+    val handovers by controller.repo.handovers.collectAsStateWithLifecycle()
     val nodeViews by controller.repo.nodeViews.collectAsStateWithLifecycle()
     val dataVersion by controller.repo.dataVersion.collectAsStateWithLifecycle()
     val clock by controller.clock.collectAsStateWithLifecycle()
@@ -127,7 +130,7 @@ fun LogScreen(controller: AppController) {
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                listOf("Live", "Traces", "Trends").forEachIndexed { i, label ->
+                listOf("Live", "Traces", "Roam", "Trends").forEachIndexed { i, label ->
                     val selected = tab == i
                     Box(
                         modifier = Modifier
@@ -217,8 +220,39 @@ fun LogScreen(controller: AppController) {
             }
         }
 
-        // ============================================================== TRENDS
+        // ============================================================== ROAMING
         if (tab == 2) {
+            if (handovers.isEmpty()) {
+                item(key = "roam-empty") {
+                    EmptyState(
+                        icon = Icons.Rounded.SwapHoriz,
+                        title = "No handovers recorded",
+                        body = "MeshDriving watches the inferred last-hop repeater and logs every confirmed change. When you drive from one repeater's coverage into another's, the switch appears here with both SNR values and your GPS position.",
+                        modifier = Modifier.padding(top = 20.dp),
+                    )
+                }
+            } else {
+                item(key = "roam-count") {
+                    Column {
+                        Text(
+                            "${handovers.size} handover${if (handovers.size == 1) "" else "s"} · newest first",
+                            style = T.MonoSmall.copy(fontSize = 11.sp, color = Pal.Dim),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "A new repeater must lead for 5 s before a roam is logged. Unresolved hashes that later become contacts are not counted as roams.",
+                            style = T.Caption.copy(fontSize = 11.sp, color = Pal.Dim),
+                        )
+                    }
+                }
+                items(handovers, key = { "roam-${it.id}" }) { h ->
+                    HandoverCard(h, clock)
+                }
+            }
+        }
+
+        // ============================================================== TRENDS
+        if (tab == 3) {
             item(key = "trends") {
                 TrendsSection(controller, nodeViews, dataVersion, clock)
             }
@@ -294,6 +328,60 @@ private fun LiveEventRow(e: RxEvent, view: NodeView?, clock: Long) {
                 Spacer(Modifier.height(2.dp))
                 Text("${e.packetLen} B", style = T.MonoSmall.copy(fontSize = 10.sp, color = Pal.Dim))
             }
+        }
+    }
+}
+
+@Composable
+private fun HandoverCard(h: HandoverRecord, clock: Long) {
+    Panel(padding = 13.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(Fmt.clock(h.ts), style = T.MonoSmall.copy(fontSize = 11.5.sp, color = Pal.Muted))
+            Spacer(Modifier.width(8.dp))
+            Text(Fmt.dateTime(h.ts), style = T.MonoSmall.copy(fontSize = 10.5.sp, color = Pal.Dim))
+            Spacer(Modifier.weight(1f))
+            Text(Fmt.relative(h.ts, clock), style = T.MonoSmall.copy(fontSize = 10.5.sp, color = Pal.Dim))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("FROM", style = T.Label.copy(fontSize = 9.sp, letterSpacing = 1.2.sp, color = Pal.Dim))
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    h.fromName ?: "Unknown #${h.fromKey.removePrefix("h:").take(8).uppercase()}",
+                    style = T.Body.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SnrBadge(h.fromSnr)
+                    h.fromShare?.let { Text(Fmt.percent(it), style = T.MonoSmall.copy(fontSize = 10.5.sp, color = Pal.Dim)) }
+                }
+            }
+            Text("→", style = T.Title.copy(fontSize = 20.sp, color = Pal.Accent))
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("TO", style = T.Label.copy(fontSize = 9.sp, letterSpacing = 1.2.sp, color = Pal.Accent))
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    h.toName ?: "Unknown #${h.toKey.removePrefix("h:").take(8).uppercase()}",
+                    style = T.Body.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Pal.Accent),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SnrBadge(h.toSnr)
+                    h.toShare?.let { Text(Fmt.percent(it), style = T.MonoSmall.copy(fontSize = 10.5.sp, color = Pal.Dim)) }
+                }
+            }
+        }
+        if (h.lat != null && h.lon != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "geo ${Fmt.coord(h.lat, h.lon)}" + (h.speedMps?.let { " · ${Fmt.kmh(it)}" } ?: ""),
+                style = T.MonoSmall.copy(fontSize = 10.5.sp, color = Pal.Dim),
+                maxLines = 1,
+            )
         }
     }
 }

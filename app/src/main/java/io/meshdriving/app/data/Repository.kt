@@ -47,6 +47,9 @@ class Repository(
     private val _drives = MutableStateFlow<List<DriveSession>>(emptyList())
     val drives: StateFlow<List<DriveSession>> = _drives
 
+    private val _handovers = MutableStateFlow<List<HandoverRecord>>(emptyList())
+    val handovers: StateFlow<List<HandoverRecord>> = _handovers
+
     private val _activeDrive = MutableStateFlow<DriveState?>(null)
     val activeDrive: StateFlow<DriveState?> = _activeDrive
 
@@ -93,6 +96,7 @@ class Repository(
         _recentEvents.value = db.recentEvents(300)
         _traces.value = db.allTraces(300)
         _drives.value = db.allDrives(50)
+        _handovers.value = db.allHandovers(300)
         db.activeDrive()?.let { d ->
             _activeDrive.value = DriveState(
                 sessionId = d.id, startedAt = d.startedAt, distanceM = d.distanceM, points = d.points,
@@ -329,6 +333,22 @@ class Repository(
     }
 
     // ---------------------------------------------------------------------
+    // Roaming / handovers
+    // ---------------------------------------------------------------------
+
+    suspend fun addHandover(record: HandoverRecord): HandoverRecord = withContext(Dispatchers.IO) {
+        val id = db.insertHandover(record)
+        val saved = record.copy(id = id)
+        _handovers.value = (listOf(saved) + _handovers.value).take(300)
+        saved
+    }
+
+    suspend fun clearHandovers() = withContext(Dispatchers.IO) {
+        db.clearHandovers()
+        _handovers.value = emptyList()
+    }
+
+    // ---------------------------------------------------------------------
     // Cloud directory
     // ---------------------------------------------------------------------
 
@@ -442,6 +462,30 @@ class Repository(
         sb.toString()
     }
 
+    suspend fun buildHandoversCsv(): String = withContext(Dispatchers.IO) {
+        val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val sb = StringBuilder()
+        sb.append("timestamp_iso,epoch_ms,from_name,from_key,from_snr_db,from_share,to_name,to_key,to_snr_db,to_share,lat,lon,speed_kmh\n")
+        for (h in db.allHandovers(100_000)) {
+            sb.append(csv(iso.format(Date(h.ts)))).append(',')
+                .append(h.ts).append(',')
+                .append(csv(h.fromName ?: "")).append(',')
+                .append(csv(h.fromKey)).append(',')
+                .append(h.fromSnr?.let { Fmt.snrShort(it) } ?: "").append(',')
+                .append(h.fromShare?.let { String.format(Locale.US, "%.3f", it) } ?: "").append(',')
+                .append(csv(h.toName ?: "")).append(',')
+                .append(csv(h.toKey)).append(',')
+                .append(h.toSnr?.let { Fmt.snrShort(it) } ?: "").append(',')
+                .append(h.toShare?.let { String.format(Locale.US, "%.3f", it) } ?: "").append(',')
+                .append(h.lat ?: "").append(',')
+                .append(h.lon ?: "").append(',')
+                .append(h.speedMps?.let { String.format(Locale.US, "%.1f", it * 3.6f) } ?: "").append('\n')
+        }
+        sb.toString()
+    }
+
     private fun csv(s: String): String {
         val needsQuote = s.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
         return if (needsQuote) "\"" + s.replace("\"", "\"\"") + "\"" else s
@@ -455,6 +499,7 @@ class Repository(
         _recentEvents.value = emptyList()
         _traces.value = emptyList()
         _drives.value = emptyList()
+        _handovers.value = emptyList()
         _activeDrive.value = null
         _cloudStatus.value = CloudStatus()
         bumpData()

@@ -94,10 +94,10 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
         scope.launch {
             try {
                 val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date())
-                val (name, csv) = if (kind == "packets") {
-                    "meshdriving_packets_$stamp.csv" to controller.repo.buildEventsCsv()
-                } else {
-                    "meshdriving_traces_$stamp.csv" to controller.repo.buildTracesCsv()
+                val (name, csv) = when (kind) {
+                    "packets" -> "meshdriving_packets_$stamp.csv" to controller.repo.buildEventsCsv()
+                    "traces" -> "meshdriving_traces_$stamp.csv" to controller.repo.buildTracesCsv()
+                    else -> "meshdriving_roaming_$stamp.csv" to controller.repo.buildHandoversCsv()
                 }
                 val file = withContext(Dispatchers.IO) {
                     val dir = File(context.cacheDir, "exports").apply { mkdirs() }
@@ -349,12 +349,22 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
                         enabled = exporting == null,
                     )
                 }
+                Spacer(Modifier.height(10.dp))
+                ActionButton(
+                    text = "Roaming CSV",
+                    onClick = { export("handovers") },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Rounded.Share,
+                    loading = exporting == "handovers",
+                    enabled = exporting == null,
+                )
                 Spacer(Modifier.height(4.dp))
-                Text("Exports are written to the app cache and handed to the Android share sheet.", style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim))
+                Text("Exports are written to the app cache and handed to the Android share sheet. Roaming CSV lists every confirmed last-hop handover with both SNR values and position.", style = T.Caption.copy(fontSize = 11.5.sp, color = Pal.Dim))
                 Spacer(Modifier.height(8.dp))
                 Divider()
                 DangerRow("Clear RX history and node stats", onClick = { confirm = "rx" })
                 DangerRow("Clear saved traces", onClick = { confirm = "traces" })
+                DangerRow("Clear roaming log", onClick = { confirm = "roam" })
                 DangerRow("Erase all local data", onClick = { confirm = "all" })
             }
         }
@@ -367,6 +377,8 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
                 KeyValueRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", mono = true)
                 KeyValueRow("Companion link", "BLE · Nordic UART service", mono = true)
                 KeyValueRow("Last-hop estimate", "Last hash of flooded paths", mono = true)
+                KeyValueRow("Link health", "Signal 40 · Confidence 20 · Fresh 20 · Margin 20", mono = true)
+                KeyValueRow("Roaming", "Debounced 5 s before logging", mono = true)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "“Likely last-hop repeater” is an inference, not a protocol-level association: MeshCore does not keep a single active link to a repeater. MeshDriving scores the last repeater hash of flooded packets inside the chosen window, and can confirm a route with an active trace. Direct packets are never counted as evidence.",
@@ -406,9 +418,21 @@ fun SettingsScreen(controller: AppController, onOpenConnect: () -> Unit) {
             },
             onDismiss = { confirm = null },
         )
+        "roam" -> ConfirmDialog(
+            title = "Clear roaming log?",
+            text = "Deletes every recorded last-hop handover and its GPS position.",
+            confirmLabel = "Clear roaming log",
+            onConfirm = {
+                scope.launch {
+                    controller.repo.clearHandovers()
+                    controller.postMessage("Roaming log cleared", false)
+                }
+            },
+            onDismiss = { confirm = null },
+        )
         "all" -> ConfirmDialog(
             title = "Erase all local data?",
-            text = "Deletes contacts, nodes, RX history, traces, drives and the cached node directory. Your companion's own contact list is not modified.",
+            text = "Deletes contacts, nodes, RX history, traces, drives, the roaming log and the cached node directory. Your companion's own contact list is not modified.",
             confirmLabel = "Erase everything",
             onConfirm = {
                 scope.launch {

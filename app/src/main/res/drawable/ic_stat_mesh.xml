@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- diamond (repeater) -->
+    <path
+        android:pathData="M12,3 L17,8 L12,13 L7,8 Z"
+        android:fillColor="#FFFFFFFF" />
+    <!-- signal arcs -->
+    <path
+        android:pathData="M5,13 A9.9,9.9 0 0 1 19,13"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- companion dot -->
+    <path
+        android:pathData="M12,20 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0"
+        android:fillColor="#FFFFFFFF" />
+</vector>

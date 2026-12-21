@@ -1,0 +1,20 @@
+* text=auto eol=lf
+
+# Windows scripts keep CRLF so they run from cmd.exe/PowerShell
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# The Gradle launcher must keep LF to stay executable on Linux/macOS CI
+gradlew text eol=lf
+
+# Binary assets
+*.jar binary
+*.apk binary
+*.aab binary
+*.png binary
+*.webp binary
+*.jpg binary
+*.jpeg binary
+*.ttf binary
+*.otf binary

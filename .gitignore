@@ -1,0 +1,30 @@
+# Gradle
+.gradle/
+build/
+app/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration and signing material (never commit these)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Kotlin
+.kotlin/
+
+# Native
+.externalNativeBuild/
+.cxx/
+
+# Build artifacts and local distributions (attach APKs to GitHub Releases instead)
+/dist/
+/captures/
+*.apk
+*.aab
+*.hprof
